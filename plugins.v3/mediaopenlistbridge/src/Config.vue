@@ -64,6 +64,7 @@ const normalize = () => {
     run_once: source.run_once ?? false,
     notify_summary: source.notify_summary ?? true,
     webhook_url: source.webhook_url || '',
+    smartstrm_delay: Number(source.smartstrm_delay ?? 10),
     merge_delay: Number(source.merge_delay ?? 60),
     max_retries: Number(source.max_retries ?? 3),
     retry_interval: Number(source.retry_interval ?? 30),
@@ -150,7 +151,12 @@ const validWebhook = (value) => {
   }
 }
 const validate = () => {
-  if (Number(form.merge_delay) < 0 || Number(form.max_retries) < 0 || Number(form.retry_interval) < 0) {
+  if (
+    Number(form.merge_delay) < 0 ||
+    Number(form.smartstrm_delay) < 0 ||
+    Number(form.max_retries) < 0 ||
+    Number(form.retry_interval) < 0
+  ) {
     return '等待和重试参数不能为负数'
   }
   if (form.webhook_url && !validWebhook(form.webhook_url.trim())) {
@@ -188,6 +194,7 @@ const saveConfig = () => {
     run_once: !!form.run_once,
     notify_summary: !!form.notify_summary,
     webhook_url: form.webhook_url.trim(),
+    smartstrm_delay: Math.max(0, Number(form.smartstrm_delay) || 0),
     merge_delay: Math.max(0, Number(form.merge_delay) || 0),
     max_retries: Math.max(0, Number(form.max_retries) || 0),
     retry_interval: Math.max(0, Number(form.retry_interval) || 0),
@@ -271,6 +278,19 @@ onMounted(loadStorages)
               persistent-hint
               variant="outlined"
               @click:append-inner="showWebhook = !showWebhook"
+            />
+          </v-col>
+          <v-col cols="12" sm="4">
+            <v-text-field
+              v-model.number="form.smartstrm_delay"
+              density="comfortable"
+              hint="上传完成后在本地等待多久再通知 SmartStrm，0 表示立即"
+              label="SmartStrm 触发延时"
+              min="0"
+              persistent-hint
+              suffix="秒"
+              type="number"
+              variant="outlined"
             />
           </v-col>
           <v-col cols="12" sm="4">

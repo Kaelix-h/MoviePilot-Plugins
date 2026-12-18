@@ -101,6 +101,7 @@ var Config_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 				run_once: source.run_once ?? false,
 				notify_summary: source.notify_summary ?? true,
 				webhook_url: source.webhook_url || "",
+				smartstrm_delay: Number(source.smartstrm_delay ?? 10),
 				merge_delay: Number(source.merge_delay ?? 60),
 				max_retries: Number(source.max_retries ?? 3),
 				retry_interval: Number(source.retry_interval ?? 30),
@@ -175,7 +176,7 @@ var Config_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 			}
 		};
 		const validate = () => {
-			if (Number(form.merge_delay) < 0 || Number(form.max_retries) < 0 || Number(form.retry_interval) < 0) return "等待和重试参数不能为负数";
+			if (Number(form.merge_delay) < 0 || Number(form.smartstrm_delay) < 0 || Number(form.max_retries) < 0 || Number(form.retry_interval) < 0) return "等待和重试参数不能为负数";
 			if (form.webhook_url && !validWebhook(form.webhook_url.trim())) return "SmartStrm Webhook 地址必须是有效的 http(s) URL";
 			let hasSmartstrmTask = false;
 			for (let index = 0; index < form.rules.length; index += 1) {
@@ -205,6 +206,7 @@ var Config_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 				run_once: !!form.run_once,
 				notify_summary: !!form.notify_summary,
 				webhook_url: form.webhook_url.trim(),
+				smartstrm_delay: Math.max(0, Number(form.smartstrm_delay) || 0),
 				merge_delay: Math.max(0, Number(form.merge_delay) || 0),
 				max_retries: Math.max(0, Number(form.max_retries) || 0),
 				retry_interval: Math.max(0, Number(form.retry_interval) || 0),
@@ -253,11 +255,11 @@ var Config_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 				"min-height": "100%"
 			}, {
 				default: __mf_19(() => [
-					__mf_9("div", _hoisted_1, [_cache[12] || (_cache[12] = __mf_9("div", null, [__mf_9("div", { class: "text-h6 font-weight-medium" }, "整理后上传 OpenList 并联动 SmartStrm"), __mf_9("div", { class: "text-body-2 text-medium-emphasis" }, " OpenList 上传完成后，按任务名触发 SmartStrm 的完整任务 ")], -1)), __mf_11(_component_v_btn, {
+					__mf_9("div", _hoisted_1, [_cache[13] || (_cache[13] = __mf_9("div", null, [__mf_9("div", { class: "text-h6 font-weight-medium" }, "整理后上传 OpenList 并联动 SmartStrm"), __mf_9("div", { class: "text-body-2 text-medium-emphasis" }, " OpenList 上传完成后，按任务名触发 SmartStrm 的完整任务 ")], -1)), __mf_11(_component_v_btn, {
 						variant: "text",
 						onClick: _cache[0] || (_cache[0] = ($event) => emit("close"))
 					}, {
-						default: __mf_19(() => [..._cache[11] || (_cache[11] = [__mf_10("关闭", -1)])]),
+						default: __mf_19(() => [..._cache[12] || (_cache[12] = [__mf_10("关闭", -1)])]),
 						_: 1
 					})]),
 					__mf_11(_component_v_alert, {
@@ -266,7 +268,7 @@ var Config_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 						type: "info",
 						variant: "tonal"
 					}, {
-						default: __mf_19(() => [..._cache[13] || (_cache[13] = [
+						default: __mf_19(() => [..._cache[14] || (_cache[14] = [
 							__mf_10(" SmartStrm 请求只包含 ", -1),
 							__mf_9("code", null, "event: a_task", -1),
 							__mf_10(" 和 ", -1),
@@ -280,7 +282,7 @@ var Config_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 						variant: "outlined"
 					}, {
 						default: __mf_19(() => [__mf_11(_component_v_card_title, { class: "text-subtitle-1" }, {
-							default: __mf_19(() => [..._cache[14] || (_cache[14] = [__mf_10("基础设置", -1)])]),
+							default: __mf_19(() => [..._cache[15] || (_cache[15] = [__mf_10("基础设置", -1)])]),
 							_: 1
 						}), __mf_11(_component_v_card_text, null, {
 							default: __mf_19(() => [__mf_11(_component_v_row, { dense: "" }, {
@@ -310,7 +312,7 @@ var Config_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 											density: "comfortable",
 											"hide-details": "",
 											label: "立即运行一次"
-										}, null, 8, ["modelValue"]), _cache[15] || (_cache[15] = __mf_9("div", { class: "text-caption text-medium-emphasis mt-1" }, " 保存后扫描每条启用规则的媒体目录并上传；运行后开关会自动复位。 ", -1))]),
+										}, null, 8, ["modelValue"]), _cache[16] || (_cache[16] = __mf_9("div", { class: "text-caption text-medium-emphasis mt-1" }, " 保存后扫描每条启用规则的媒体目录并上传；运行后开关会自动复位。 ", -1))]),
 										_: 1
 									}),
 									__mf_11(_component_v_col, { cols: "12" }, {
@@ -321,7 +323,7 @@ var Config_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 											density: "comfortable",
 											"hide-details": "",
 											label: "上传任务完成后发送汇总通知"
-										}, null, 8, ["modelValue"]), _cache[16] || (_cache[16] = __mf_9("div", { class: "text-caption text-medium-emphasis mt-1" }, " 通过 MoviePilot 已配置的通知渠道发送规则、结果、文件数量、错误和已排队的 SmartStrm 任务。 ", -1))]),
+										}, null, 8, ["modelValue"]), _cache[17] || (_cache[17] = __mf_9("div", { class: "text-caption text-medium-emphasis mt-1" }, " 通过 MoviePilot 已配置的通知渠道发送规则、结果、文件数量、错误和已排队的 SmartStrm 任务。 ", -1))]),
 										_: 1
 									}),
 									__mf_11(_component_v_col, { cols: "12" }, {
@@ -349,8 +351,27 @@ var Config_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 										sm: "4"
 									}, {
 										default: __mf_19(() => [__mf_11(_component_v_text_field, {
+											modelValue: form.smartstrm_delay,
+											"onUpdate:modelValue": _cache[6] || (_cache[6] = ($event) => form.smartstrm_delay = $event),
+											modelModifiers: { number: true },
+											density: "comfortable",
+											hint: "上传完成后在本地等待多久再通知 SmartStrm，0 表示立即",
+											label: "SmartStrm 触发延时",
+											min: "0",
+											"persistent-hint": "",
+											suffix: "秒",
+											type: "number",
+											variant: "outlined"
+										}, null, 8, ["modelValue"])]),
+										_: 1
+									}),
+									__mf_11(_component_v_col, {
+										cols: "12",
+										sm: "4"
+									}, {
+										default: __mf_19(() => [__mf_11(_component_v_text_field, {
 											modelValue: form.merge_delay,
-											"onUpdate:modelValue": _cache[6] || (_cache[6] = ($event) => form.merge_delay = $event),
+											"onUpdate:modelValue": _cache[7] || (_cache[7] = ($event) => form.merge_delay = $event),
 											modelModifiers: { number: true },
 											density: "comfortable",
 											label: "合并等待",
@@ -367,7 +388,7 @@ var Config_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 									}, {
 										default: __mf_19(() => [__mf_11(_component_v_text_field, {
 											modelValue: form.max_retries,
-											"onUpdate:modelValue": _cache[7] || (_cache[7] = ($event) => form.max_retries = $event),
+											"onUpdate:modelValue": _cache[8] || (_cache[8] = ($event) => form.max_retries = $event),
 											modelModifiers: { number: true },
 											density: "comfortable",
 											label: "上传失败重试",
@@ -384,7 +405,7 @@ var Config_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 									}, {
 										default: __mf_19(() => [__mf_11(_component_v_text_field, {
 											modelValue: form.retry_interval,
-											"onUpdate:modelValue": _cache[8] || (_cache[8] = ($event) => form.retry_interval = $event),
+											"onUpdate:modelValue": _cache[9] || (_cache[9] = ($event) => form.retry_interval = $event),
 											modelModifiers: { number: true },
 											density: "comfortable",
 											label: "上传重试间隔",
@@ -402,13 +423,13 @@ var Config_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 						})]),
 						_: 1
 					}),
-					__mf_9("div", _hoisted_2, [__mf_9("div", null, [_cache[17] || (_cache[17] = __mf_9("div", { class: "text-subtitle-1 font-weight-medium" }, "上传规则", -1)), __mf_9("div", _hoisted_3, __mf_3(form.rules.filter((rule) => rule.enabled).length) + "/" + __mf_3(form.rules.length) + " 条启用 ", 1)]), __mf_11(_component_v_btn, {
+					__mf_9("div", _hoisted_2, [__mf_9("div", null, [_cache[18] || (_cache[18] = __mf_9("div", { class: "text-subtitle-1 font-weight-medium" }, "上传规则", -1)), __mf_9("div", _hoisted_3, __mf_3(form.rules.filter((rule) => rule.enabled).length) + "/" + __mf_3(form.rules.length) + " 条启用 ", 1)]), __mf_11(_component_v_btn, {
 						color: "primary",
 						"prepend-icon": "mdi-plus",
 						variant: "tonal",
 						onClick: addRule
 					}, {
-						default: __mf_19(() => [..._cache[18] || (_cache[18] = [__mf_10("新增规则", -1)])]),
+						default: __mf_19(() => [..._cache[19] || (_cache[19] = [__mf_10("新增规则", -1)])]),
 						_: 1
 					})]),
 					localError.value ? (__mf_16(), __mf_6(_component_v_alert, {
@@ -427,12 +448,12 @@ var Config_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 						type: "warning",
 						variant: "tonal"
 					}, {
-						default: __mf_19(() => [..._cache[19] || (_cache[19] = [__mf_10(" 当前没有上传规则，插件启用后不会上传，也不会通知 SmartStrm。 ", -1)])]),
+						default: __mf_19(() => [..._cache[20] || (_cache[20] = [__mf_10(" 当前没有上传规则，插件启用后不会上传，也不会通知 SmartStrm。 ", -1)])]),
 						_: 1
 					})) : (__mf_16(), __mf_6(_component_v_expansion_panels, {
 						key: 2,
 						modelValue: expandedRules.value,
-						"onUpdate:modelValue": _cache[9] || (_cache[9] = ($event) => expandedRules.value = $event),
+						"onUpdate:modelValue": _cache[10] || (_cache[10] = ($event) => expandedRules.value = $event),
 						multiple: "",
 						variant: "accordion"
 					}, {
@@ -520,7 +541,7 @@ var Config_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 																size: "x-small",
 																variant: "tonal"
 															}, {
-																default: __mf_19(() => [..._cache[20] || (_cache[20] = [__mf_10("已配置", -1)])]),
+																default: __mf_19(() => [..._cache[21] || (_cache[21] = [__mf_10("已配置", -1)])]),
 																_: 1
 															})) : (__mf_16(), __mf_6(_component_v_chip, {
 																key: 1,
@@ -528,7 +549,7 @@ var Config_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 																size: "x-small",
 																variant: "tonal"
 															}, {
-																default: __mf_19(() => [..._cache[21] || (_cache[21] = [__mf_10("缺少地址或登录凭据", -1)])]),
+																default: __mf_19(() => [..._cache[22] || (_cache[22] = [__mf_10("缺少地址或登录凭据", -1)])]),
 																_: 1
 															}))]),
 															_: 2
@@ -637,8 +658,8 @@ var Config_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 											_: 2
 										}, 1024),
 										__mf_11(_component_v_divider, { class: "my-5" }),
-										_cache[24] || (_cache[24] = __mf_9("div", { class: "text-subtitle-2 mb-2" }, "上传完成后的 SmartStrm 联动", -1)),
-										_cache[25] || (_cache[25] = __mf_9("div", { class: "text-body-2 text-medium-emphasis mb-4" }, " 填写 SmartStrm 中已存在的任务名。每个任务名分别发送最小请求并触发整个任务，不限定子目录，也不覆盖任务配置。 ", -1)),
+										_cache[25] || (_cache[25] = __mf_9("div", { class: "text-subtitle-2 mb-2" }, "上传完成后的 SmartStrm 联动", -1)),
+										_cache[26] || (_cache[26] = __mf_9("div", { class: "text-body-2 text-medium-emphasis mb-4" }, " 填写 SmartStrm 中已存在的任务名。每个任务名分别发送最小请求并触发整个任务，不限定子目录，也不覆盖任务配置。 ", -1)),
 										__mf_11(_component_v_row, { dense: "" }, {
 											default: __mf_19(() => [__mf_11(_component_v_col, { cols: "12" }, {
 												default: __mf_19(() => [__mf_11(_component_v_combobox, {
@@ -673,7 +694,7 @@ var Config_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 											"prepend-icon": "mdi-content-copy",
 											onClick: ($event) => cloneRule(rule)
 										}, {
-											default: __mf_19(() => [..._cache[22] || (_cache[22] = [__mf_10("复制规则", -1)])]),
+											default: __mf_19(() => [..._cache[23] || (_cache[23] = [__mf_10("复制规则", -1)])]),
 											_: 1
 										}, 8, ["onClick"]), __mf_11(_component_v_btn, {
 											color: "error",
@@ -682,7 +703,7 @@ var Config_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 											"prepend-icon": "mdi-delete-outline",
 											onClick: ($event) => removeRule(index)
 										}, {
-											default: __mf_19(() => [..._cache[23] || (_cache[23] = [__mf_10("删除规则", -1)])]),
+											default: __mf_19(() => [..._cache[24] || (_cache[24] = [__mf_10("删除规则", -1)])]),
 											_: 1
 										}, 8, ["onClick"])])
 									]),
@@ -695,16 +716,16 @@ var Config_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 					}, 8, ["modelValue"])),
 					__mf_9("div", _hoisted_8, [__mf_11(_component_v_btn, {
 						variant: "text",
-						onClick: _cache[10] || (_cache[10] = ($event) => emit("close"))
+						onClick: _cache[11] || (_cache[11] = ($event) => emit("close"))
 					}, {
-						default: __mf_19(() => [..._cache[26] || (_cache[26] = [__mf_10("取消", -1)])]),
+						default: __mf_19(() => [..._cache[27] || (_cache[27] = [__mf_10("取消", -1)])]),
 						_: 1
 					}), __mf_11(_component_v_btn, {
 						color: "primary",
 						"prepend-icon": "mdi-content-save-outline",
 						onClick: saveConfig
 					}, {
-						default: __mf_19(() => [..._cache[27] || (_cache[27] = [__mf_10("保存配置", -1)])]),
+						default: __mf_19(() => [..._cache[28] || (_cache[28] = [__mf_10("保存配置", -1)])]),
 						_: 1
 					})])
 				]),
@@ -712,5 +733,5 @@ var Config_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 			});
 		};
 	}
-}, [["__scopeId", "data-v-c4990f4d"]]);
+}, [["__scopeId", "data-v-7d7b1388"]]);
 export { Config_default as t };

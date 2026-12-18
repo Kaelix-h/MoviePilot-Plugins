@@ -273,6 +273,7 @@ class PluginFlowTests(unittest.TestCase):
         config = {
             "enabled": True,
             "webhook_url": webhook_url,
+            "smartstrm_delay": 0,
             "merge_delay": 0,
             "max_retries": 0,
             "retry_interval": 0,
@@ -648,6 +649,25 @@ class PluginFlowTests(unittest.TestCase):
             saved = STORE.get(("MediaOpenListBridge", "__config__"))
             self.assertIsNotNone(saved)
             self.assertFalse(saved.get("run_once"))
+
+    def test_smartstrm_notification_waits_configured_delay(self):
+        with LocalHttpServer() as (base, server_state):
+            config = self._config(
+                f"{base}/webhook/tokensecret",
+                rule={"smartstrm_tasks": ["movie_task"]},
+            )
+            config.pop("smartstrm_delay", None)
+            plugin = self._new_plugin(config)
+            plugin.on_transfer_complete(self._event())
+            self.assertTrue(
+                self._wait(lambda: len(self._snapshot(plugin)["deliveries"]) == 1),
+                self._snapshot(plugin),
+            )
+            delivery = self._snapshot(plugin)["deliveries"][0]
+            self.assertEqual(delivery["status"], "pending")
+            self.assertGreaterEqual(delivery["next_attempt_at"], time.time() + 8)
+            self.assertLessEqual(delivery["next_attempt_at"], time.time() + 12)
+            self.assertEqual(server_state.webhooks, [])
 
 
 if __name__ == "__main__":

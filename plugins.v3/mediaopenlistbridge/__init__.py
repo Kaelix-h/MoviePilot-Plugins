@@ -189,7 +189,7 @@ class MediaOpenListBridge(_PluginBase):
     plugin_desc = "在 MoviePilot 整理媒体后按规则上传到 OpenList，并在上传完成后按任务名触发 SmartStrm 任务。"
     plugin_icon = "cloud.png"
     plugin_color = "#1976D2"
-    plugin_version = "1.0.6"
+    plugin_version = "1.0.7"
     plugin_author = "Kaelix-h"
     author_url = "https://github.com/Kaelix-h"
     plugin_config_prefix = "mediaopenlistbridge_"
@@ -199,6 +199,7 @@ class MediaOpenListBridge(_PluginBase):
     _enabled = False
     _notify_summary = True
     _webhook_url = ""
+    _smartstrm_delay = 10
     _merge_delay = 60
     _max_retries = 3
     _retry_interval = 30
@@ -239,6 +240,7 @@ class MediaOpenListBridge(_PluginBase):
         if raw_webhook_url and not self._webhook_url:
             logger.warning("媒体上传联动：SmartStrm Webhook 地址无效，已忽略该地址")
         self._merge_delay = to_int(config.get("merge_delay"), 60, minimum=0)
+        self._smartstrm_delay = to_int(config.get("smartstrm_delay"), 10, minimum=0)
         self._max_retries = to_int(config.get("max_retries"), 3, minimum=0)
         self._retry_interval = to_int(config.get("retry_interval"), 30, minimum=0)
         self._rules = load_rules(config)
@@ -1269,7 +1271,7 @@ class MediaOpenListBridge(_PluginBase):
                 "manual_retries": 0,
                 "last_attempt_at": "",
                 "notified_at": "",
-                "next_attempt_at": time.time() if configured else 0,
+                "next_attempt_at": (time.time() + max(self._smartstrm_delay, 0)) if configured else 0,
                 "http_status": None,
                 "error": "" if configured else "未配置有效的 SmartStrm Webhook 地址，未发送",
                 "fingerprint": fingerprint,
