@@ -1,0 +1,16 @@
+{
+  "MediaOpenListBridge": {
+    "name": "媒体上传与 SmartStrm 联动",
+    "description": "在 MoviePilot 整理媒体后按规则上传到 OpenList，并在上传完成后按任务名触发 SmartStrm 的完整任务。",
+    "labels": "媒体,OpenList,SmartStrm",
+    "version": "1.0.0",
+    "icon": "cloud.png",
+    "author": "ALBUM",
+    "level": 1,
+    "system_version": ">=3.0.0",
+    "release": true,
+    "history": {
+      "v1.0.0": "全新 MoviePilot V3 插件：支持按规则上传 OpenList、整理完成事件合并、失败重试、上传结果查询，以及上传完成后按任务名触发 SmartStrm 任务和持久通知记录。"
+    }
+  }
+}

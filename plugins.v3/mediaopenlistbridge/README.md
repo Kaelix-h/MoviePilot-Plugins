@@ -1,0 +1,71 @@
+# MediaOpenListBridge
+
+面向 MoviePilot V3 的 OpenList 上传与 SmartStrm 联动插件。
+
+## 功能
+
+- 监听 MoviePilot `TransferComplete` 事件，按规则匹配整理后的本地媒体库路径。
+- 上传媒体、字幕和可选刮削文件到指定 OpenList 存储实例与远端目录。
+- 支持合并等待、覆盖/跳过/自动重命名、请求间隔、失败重试、任务详情、手动重试和扫描同步。
+- 上传任务终态保存后，为规则配置的 SmartStrm 任务名逐个发送最小通知请求。
+- 上传结果与通知结果分别保存；通知失败不会修改上传状态，也不会触发重新上传。
+
+## SmartStrm 契约
+
+每个插件实例只配置一个 SmartStrm Webhook 地址。通知请求只包含：
+
+```json
+{
+  "event": "a_task",
+  "task": {
+    "name": "movie_task"
+  }
+}
+```
+
+插件不发送 `storage_path`、`delay`、`debounce`、`strm`、`incremental` 等字段。任务是否存在、任务扫描范围、STRM 设置和执行结果均由 SmartStrm 管理。
+
+### 自动通知条件
+
+- 上传任务无失败、无取消，且至少一个媒体文件本次上传成功，或
+- 规则开启“远端文件已存在、没有实际新上传时也触发”，并且至少一个媒体文件已确认存在（`success` 或 `skipped`）。
+- 只有字幕、封面或 NFO 成功时不触发。
+- 存在失败文件时不自动触发；手动重试或扫描同步达到成功终态后由新任务触发。
+
+### 通知状态
+
+- HTTP 2xx：`notified`，表示通知已被 SmartStrm 接受，不代表 STRM 已生成或任务已经完成。
+- 连接失败、408、425、429、5xx：最多尝试 3 次，前两次失败分别等待 30 秒、120 秒后重试。
+- 普通 4xx、TLS 错误和不跟随的重定向：`failed`，不自动重试。
+- 请求超时或发送过程中进程中断：`unknown`，不自动重试，可人工确认后重新通知。
+- 插件重载时，未发送且 Webhook 地址未变化的通知继续排队；Webhook 地址变更后旧通知标记 `cancelled`，不会发往新地址。
+
+SmartStrm 接口没有幂等键，插件不承诺“恰好执行一次”。网络超时或进程在请求已送出后中断时，服务端可能已经执行任务，需要到 SmartStrm 确认。
+
+## 存储实例
+
+每条上传规则保存一个 OpenList 兼容存储实例 ID。执行时通过 MoviePilot V3 稳定存储接口按 ID 读取当前地址和令牌；实例被删除时任务失败，不会回退到其他同类型账号。当前使用 OpenList 兼容的 `/api/fs/get`、`/api/fs/mkdir` 和 `/api/fs/put` 直连上传，不依赖 V2 的存储回退逻辑。
+
+## 数据与隔离
+
+- 配置、上传任务、通知记录通过 `_PluginBase` 保存接口写入，作用域是当前运行实例。
+- 同一份代码可由宿主创建多个插件实例；每个实例有自己的 Webhook 地址、规则、线程和运行数据。
+- 运行状态不写入插件源码目录。
+- Webhook 地址保存在插件配置中，但不会写入任务/通知记录、日志或 API 输出。
+
+## 本地开发
+
+在插件目录构建 Vue 联邦组件：
+
+```powershell
+cmd /c npm run build
+```
+
+从仓库根目录运行语法与测试：
+
+```powershell
+python -m compileall plugins.v3\mediaopenlistbridge
+python -m unittest discover -s tests -t .
+```
+
+流程测试需要宿主提供的 Pydantic。没有真实 MoviePilot 宿主时，测试使用隔离的最小宿主桩；真实事件载荷、存储实例、Vue 页面加载和 SmartStrm 执行结果仍需在 MoviePilot V3 与 SmartStrm 联调确认。

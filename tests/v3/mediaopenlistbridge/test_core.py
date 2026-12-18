@@ -1,0 +1,256 @@
+from __future__ import annotations
+
+import tempfile
+import unittest
+from pathlib import Path
+
+from ._support import import_pure
+
+
+core = import_pure("core")
+transfer = import_pure("transfer")
+smartstrm = import_pure("smartstrm")
+
+
+class CoreTests(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp_dir.name)
+        self.media_root = self.root / "Movies"
+        self.title_dir = self.media_root / "示例电影 (2026)"
+        season_dir = self.title_dir / "Season 1"
+        season_dir.mkdir(parents=True)
+        self.video = season_dir / "episode.mkv"
+        self.subtitle = season_dir / "episode.srt"
+        self.poster = season_dir / "poster.jpg"
+        self.note = season_dir / "note.txt"
+        self.partial = season_dir / "episode.mkv.tmp"
+        for path in (self.video, self.subtitle, self.poster, self.note, self.partial):
+            path.write_bytes(b"data")
+        self.rule = core.normalize_rule(
+            {
+                "id": "rule-1",
+                "enabled": True,
+                "name": "电影",
+                "storage_id": "storage-openlist-id",
+                "media_dir": self.media_root.as_posix(),
+                "target_dir": "/Remote/Movies",
+                "exclude_exts": "tmp, part",
+                "include_scraping": True,
+                "smartstrm_tasks": "movie,动画;movie, ,new",
+                "smartstrm_on_skipped": False,
+            }
+        )
+
+    def tearDown(self):
+        self.temp_dir.cleanup()
+
+    def test_normalize_rule_and_task_names(self):
+        self.assertEqual(self.rule["storage_id"], "storage-openlist-id")
+        self.assertEqual(self.rule["target_dir"], "/Remote/Movies")
+        self.assertEqual(self.rule["smartstrm_tasks"], ["movie", "动画", "new"])
+        self.assertEqual(
+            core.normalize_task_names(["任务,带逗号", "任务,带逗号", "另一个"]),
+            ["任务,带逗号", "另一个"],
+        )
+        self.assertEqual(core.normalize_remote_dir("Remote\\TV/../Movies"), "/Remote/Movies")
+        self.assertEqual(core.normalize_overwrite("RENAME"), "rename")
+        self.assertEqual(core.normalize_overwrite("unknown"), "skip")
+        self.assertEqual(core.parse_exts(".TMP，part; .nfo"), {".tmp", ".part", ".nfo"})
+        self.assertEqual(core.normalize_local_dir("relative/path"), "")
+        self.assertEqual(core.normalize_local_dir(""), "")
+
+    def test_load_rules_ignores_invalid_paths_and_duplicate_ids(self):
+        rules = core.load_rules(
+            {
+                "rules": [
+                    self.rule,
+                    {"id": "rule-1", "name": "副本", "media_dir": self.media_root.as_posix(), "target_dir": "/Other"},
+                    {"media_dir": "relative", "target_dir": "/x"},
+                    "not-a-rule",
+                ]
+            }
+        )
+        self.assertEqual(len(rules), 2)
+        self.assertEqual(rules[1]["id"], "rule-1-1")
+
+    def test_match_rule_requires_storage_instance_and_matches_children_only(self):
+        self.assertEqual(core.match_rule(self.video, [self.rule])["id"], "rule-1")
+        without_storage = dict(self.rule, storage_id="")
+        self.assertIsNone(core.match_rule(self.video, [without_storage]))
+        self.assertIsNone(core.match_rule(self.root / "outside.mkv", [self.rule]))
+
+    def test_collect_upload_items_preserves_relative_paths_and_filters(self):
+        items = core.collect_upload_items(self.title_dir, self.rule)
+        relative_paths = sorted(item["remote_path"] for item in items)
+        self.assertEqual(
+            relative_paths,
+            [
+                "/Remote/Movies/示例电影 (2026)/Season 1/episode.mkv",
+                "/Remote/Movies/示例电影 (2026)/Season 1/episode.srt",
+                "/Remote/Movies/示例电影 (2026)/Season 1/poster.jpg",
+            ],
+        )
+        media = next(item for item in items if item["local_path"].endswith("episode.mkv"))
+        self.assertTrue(media["is_media"])
+        self.assertEqual(media["size"], 4)
+
+        no_scraping = dict(self.rule, include_scraping=False)
+        without_poster = core.collect_upload_items(self.title_dir, no_scraping)
+        self.assertFalse(any(item["local_path"].endswith("poster.jpg") for item in without_poster))
+
+        excluded = core.collect_upload_items(
+            self.title_dir,
+            self.rule,
+            exclude_local_paths=[self.video.resolve().as_posix()],
+        )
+        self.assertFalse(any(item["local_path"].endswith("episode.mkv") for item in excluded))
+
+    def test_collect_upload_items_ignores_files_outside_media_dir(self):
+        outside = self.root / "elsewhere.mkv"
+        outside.write_bytes(b"x")
+        self.assertEqual(core.collect_upload_items(outside, self.rule), [])
+
+    def _task(self, rows, on_skipped=False):
+        task = core.new_task(
+            rule=self.rule,
+            source_dir=self.title_dir.as_posix(),
+            display_name="示例电影",
+            files=rows,
+        )
+        task["rule"]["smartstrm_on_skipped"] = on_skipped
+        return task
+
+    def test_notify_eligibility(self):
+        success = {"local_path": "/a.mkv", "remote_path": "/a.mkv", "is_media": True, "status": "success"}
+        skipped = {"local_path": "/b.mkv", "remote_path": "/b.mkv", "is_media": True, "status": "skipped"}
+        failed = {"local_path": "/c.mkv", "remote_path": "/c.mkv", "is_media": True, "status": "failed"}
+        subtitle = {"local_path": "/a.srt", "remote_path": "/a.srt", "is_media": False, "status": "success"}
+
+        task = self._task([success, skipped, subtitle])
+        task["status"] = "success"
+        self.assertTrue(core.should_notify_smartstrm(task))
+
+        task = self._task([success, failed])
+        task["status"] = "failed"
+        self.assertFalse(core.should_notify_smartstrm(task))
+
+        task = self._task([skipped])
+        task["status"] = "skipped"
+        self.assertFalse(core.should_notify_smartstrm(task))
+        task["rule"]["smartstrm_on_skipped"] = True
+        self.assertTrue(core.should_notify_smartstrm(task))
+
+        task = self._task([subtitle])
+        task["status"] = "success"
+        self.assertFalse(core.should_notify_smartstrm(task))
+
+        task = self._task([subtitle, skipped], on_skipped=True)
+        task["status"] = "success"
+        self.assertTrue(core.should_notify_smartstrm(task))
+
+    def test_task_counts(self):
+        task = self._task(
+            [
+                {"local_path": "/a", "is_media": True, "status": "success"},
+                {"local_path": "/b", "is_media": True, "status": "skipped"},
+                {"local_path": "/c", "is_media": True, "status": "failed"},
+            ]
+        )
+        core.refresh_task_counts(task)
+        self.assertEqual(task["file_count"], 3)
+        self.assertEqual(task["success_count"], 1)
+        self.assertEqual(task["skipped_count"], 1)
+        self.assertEqual(task["failed_count"], 1)
+
+
+class TransferTests(unittest.TestCase):
+    def test_extract_v3_transfer_targets_and_prune_ancestor(self):
+        payload = {
+            "transferinfo": {
+                "success": True,
+                "overwrite_skipped": False,
+                "target_item": {"path": "/media/tv/Show/Season 1/ep1.mkv", "storage": "local"},
+                "target_diritem": {"path": "/media/tv/Show", "storage": "local"},
+                "file_list_new": ["/media/tv/Show/Season 1/ep1.mkv"],
+            },
+            "mediainfo": {"title": "Show"},
+        }
+        targets = transfer.extract_transfer_targets(payload)
+        self.assertEqual(targets.paths, ("/media/tv/Show/Season 1/ep1.mkv",))
+        self.assertEqual(targets.title, "Show")
+
+    def test_extract_ignores_failed_or_skipped_transfer(self):
+        base = {"transferinfo": {"target_item": {"path": "/media/movie/a.mkv"}}}
+        failed = {"transferinfo": {**base["transferinfo"], "success": False}}
+        skipped = {"transferinfo": {**base["transferinfo"], "overwrite_skipped": True}}
+        self.assertEqual(transfer.extract_transfer_targets(failed).paths, ())
+        self.assertEqual(transfer.extract_transfer_targets(skipped).paths, ())
+
+    def test_extract_ignores_remote_target(self):
+        payload = {
+            "transferinfo": {
+                "target_item": {"path": "/media/movie/a.mkv", "storage": "remote-account"},
+                "file_list_new": ["/media/movie/a.mkv"],
+            }
+        }
+        self.assertEqual(transfer.extract_transfer_targets(payload).paths, ())
+
+    def test_extract_supports_attribute_models_and_target_directory(self):
+        from types import SimpleNamespace
+
+        payload = SimpleNamespace(
+            transferinfo=SimpleNamespace(
+                success=True,
+                target_item=None,
+                target_diritem=SimpleNamespace(path="/media/movies/Film", storage="local"),
+                file_list_new=[],
+            ),
+            mediainfo=SimpleNamespace(title="影片"),
+            meta=None,
+        )
+        targets = transfer.extract_transfer_targets(payload)
+        self.assertEqual(targets.paths, ("/media/movies/Film",))
+        self.assertEqual(targets.title, "影片")
+
+    def test_derive_display_name(self):
+        self.assertEqual(transfer.derive_display_name("/media/movies/Some Movie", "/media/movies"), "Some Movie")
+        self.assertEqual(
+            transfer.derive_display_name("/media/tv/Show/Season 1", "/media/tv"),
+            "Show",
+        )
+        self.assertEqual(
+            transfer.derive_display_name("/media/movies/Raw Name", "/media/movies", "影片"),
+            "影片",
+        )
+
+
+class SmartStrmContractTests(unittest.TestCase):
+    def test_payload_only_contains_documented_task_name_fields(self):
+        self.assertEqual(
+            smartstrm.build_payload("movie_task"),
+            {"event": "a_task", "task": {"name": "movie_task"}},
+        )
+
+    def test_transport_error_decisions(self):
+        from mediaopenlistbridge_under_test.transport import TransportError
+
+        retry = TransportError("HTTP 500", status_code=500, retryable=True)
+        first = smartstrm.decide_after_error(retry, 1)
+        self.assertEqual((first.status, first.next_delay), ("retry_wait", 30))
+        second = smartstrm.decide_after_error(retry, 2)
+        self.assertEqual((second.status, second.next_delay), ("retry_wait", 120))
+        final = smartstrm.decide_after_error(retry, 3)
+        self.assertEqual(final.status, "failed")
+        self.assertIsNone(final.next_delay)
+
+        permanent = TransportError("HTTP 404", status_code=404)
+        self.assertEqual(smartstrm.decide_after_error(permanent, 1).status, "failed")
+        unknown = TransportError("timeout", outcome_unknown=True)
+        decision = smartstrm.decide_after_error(unknown, 1)
+        self.assertEqual(decision.status, "unknown")
+        self.assertIsNone(decision.next_delay)
+
+
+if __name__ == "__main__":
+    unittest.main()
