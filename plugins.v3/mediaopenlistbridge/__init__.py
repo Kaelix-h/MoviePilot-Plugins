@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 from pydantic import BaseModel, ConfigDict
 
 from app import schemas
-from app.schemas.types import EventType
+from app.schemas.types import EventType, MessageType
 from app.sdk.events import Event, eventmanager
 from app.sdk.logging import logger
 from app.sdk.plugin import _PluginBase
@@ -189,7 +189,7 @@ class MediaOpenListBridge(_PluginBase):
     plugin_desc = "在 MoviePilot 整理媒体后按规则上传到 OpenList，并在上传完成后按任务名触发 SmartStrm 任务。"
     plugin_icon = "cloud.png"
     plugin_color = "#1976D2"
-    plugin_version = "1.0.5"
+    plugin_version = "1.0.6"
     plugin_author = "Kaelix-h"
     author_url = "https://github.com/Kaelix-h"
     plugin_config_prefix = "mediaopenlistbridge_"
@@ -197,6 +197,7 @@ class MediaOpenListBridge(_PluginBase):
     auth_level = 1
 
     _enabled = False
+    _notify_summary = True
     _webhook_url = ""
     _merge_delay = 60
     _max_retries = 3
@@ -231,6 +232,7 @@ class MediaOpenListBridge(_PluginBase):
                 config = {}
         config = config or {}
         self._enabled = bool(config.get("enabled", False))
+        self._notify_summary = bool(config.get("notify_summary", True))
         run_once_requested = bool(config.get("run_once", False))
         raw_webhook_url = str(config.get("webhook_url") or "").strip()
         self._webhook_url = normalize_webhook_url(raw_webhook_url)
@@ -1005,6 +1007,8 @@ class MediaOpenListBridge(_PluginBase):
                         task["updated_at"] = now_text()
                         task["finished_at"] = now_text()
                         self._persist_locked()
+                if self._is_current(generation, stop_event):
+                    self._send_task_summary_safe(task)
             finally:
                 with cond:
                     if self._is_current(generation, stop_event):
@@ -1034,6 +1038,7 @@ class MediaOpenListBridge(_PluginBase):
                 refresh_task_counts(task)
                 self._prune_locked()
                 self._persist_locked()
+            self._send_task_summary_safe(task)
             return
 
         storage_id = str(task.get("storage_id") or "")
@@ -1058,6 +1063,7 @@ class MediaOpenListBridge(_PluginBase):
             logger.warning(
                 f"媒体上传联动：无法开始上传 task_id={task.get('id')} error={error}"
             )
+            self._send_task_summary_safe(task)
             return
 
         rule = task.get("rule") if isinstance(task.get("rule"), dict) else {}
@@ -1144,6 +1150,57 @@ class MediaOpenListBridge(_PluginBase):
                 f"媒体上传联动：上传任务完成 task_id={task.get('id')} status={status} "
                 f"success={counts['success_count']} skipped={counts['skipped_count']} "
                 f"failed={counts['failed_count']}"
+            )
+        self._send_task_summary_safe(task)
+
+    def _send_task_summary_safe(self, task: dict[str, Any]) -> None:
+        """发送任务完成汇总通知；通知失败只记录警告，不影响上传任务终态。"""
+        if not self._notify_summary:
+            return
+        try:
+            counts = task_counts(task)
+            status = str(task.get("status") or "")
+            status_label = {
+                "success": "成功",
+                "failed": "失败",
+                "skipped": "已完成（无可上传文件或文件均已存在）",
+            }.get(status, status or "未知")
+            rule = task.get("rule") if isinstance(task.get("rule"), dict) else {}
+            targets = normalize_task_names(rule.get("smartstrm_tasks"))
+            lines = [
+                f"规则：{task.get('rule_name') or '-'}",
+                f"结果：{status_label}",
+                f"来源：{task.get('source_dir') or '-'}",
+                f"OpenList 目标：{task.get('target_dir') or '-'}",
+                f"文件：共 {counts['file_count']} 个，成功 {counts['success_count']}，"
+                f"跳过 {counts['skipped_count']}，失败 {counts['failed_count']}",
+            ]
+            if task.get("error"):
+                lines.append(f"错误：{task.get('error')}")
+            if targets:
+                if should_notify_smartstrm(task):
+                    lines.append(f"SmartStrm：已生成 {len(targets)} 个任务的通知记录（{'、'.join(targets)}）")
+                else:
+                    lines.append(f"SmartStrm：本次未触发（已配置任务：{'、'.join(targets)}）")
+            else:
+                lines.append("SmartStrm：未配置联动任务")
+            lines.append(f"时间：{task.get('finished_at') or task.get('updated_at') or '-'}")
+            status_title = {"success": "成功", "failed": "失败", "skipped": "已跳过"}.get(status, "结束")
+            title = (
+                f"媒体上传{status_title}："
+                f"{task.get('display_name') or task.get('rule_name') or '任务'}"
+            )
+            self.post_message(
+                mtype=MessageType.Plugin,
+                title=title,
+                text="\n".join(lines),
+            )
+            logger.info(
+                f"媒体上传联动：已发送任务汇总通知 task_id={task.get('id')} status={status}"
+            )
+        except Exception as error:
+            logger.warning(
+                f"媒体上传联动：发送任务汇总通知失败 task_id={task.get('id')} error={type(error).__name__}"
             )
 
     def _upload_with_retries(

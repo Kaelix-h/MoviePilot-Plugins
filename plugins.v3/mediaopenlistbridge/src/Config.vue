@@ -62,6 +62,7 @@ const normalize = () => {
   return {
     enabled: source.enabled ?? false,
     run_once: source.run_once ?? false,
+    notify_summary: source.notify_summary ?? true,
     webhook_url: source.webhook_url || '',
     merge_delay: Number(source.merge_delay ?? 60),
     max_retries: Number(source.max_retries ?? 3),
@@ -185,6 +186,7 @@ const saveConfig = () => {
   emit('save', {
     enabled: !!form.enabled,
     run_once: !!form.run_once,
+    notify_summary: !!form.notify_summary,
     webhook_url: form.webhook_url.trim(),
     merge_delay: Math.max(0, Number(form.merge_delay) || 0),
     max_retries: Math.max(0, Number(form.max_retries) || 0),
@@ -243,6 +245,18 @@ onMounted(loadStorages)
             />
             <div class="text-caption text-medium-emphasis mt-1">
               保存后扫描每条启用规则的媒体目录并上传；运行后开关会自动复位。
+              </div>
+          </v-col>
+          <v-col cols="12">
+            <v-switch
+              v-model="form.notify_summary"
+              color="primary"
+              density="comfortable"
+              hide-details
+              label="上传任务完成后发送汇总通知"
+            />
+            <div class="text-caption text-medium-emphasis mt-1">
+              通过 MoviePilot 已配置的通知渠道发送规则、结果、文件数量、错误和已排队的 SmartStrm 任务。
             </div>
           </v-col>
           <v-col cols="12">

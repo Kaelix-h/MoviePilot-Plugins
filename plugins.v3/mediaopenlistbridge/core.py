@@ -48,6 +48,7 @@ DELIVERY_HISTORY_LIMIT = 200
 DEFAULT_CONFIG: dict[str, Any] = {
     "enabled": False,
     "run_once": False,
+    "notify_summary": True,
     "webhook_url": "",
     "merge_delay": 60,
     "max_retries": 3,

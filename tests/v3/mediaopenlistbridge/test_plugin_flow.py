@@ -36,6 +36,7 @@ def _install_host_stubs():
 
     store: dict[tuple[str, str], object] = {}
     logs: list[str] = []
+    messages: list[dict] = []
 
     app = types.ModuleType("app")
     app.__path__ = []
@@ -70,7 +71,11 @@ def _install_host_stubs():
     class EventType:
         TransferComplete = "transfer.complete"
 
+    class MessageType:
+        Plugin = "插件"
+
     types_module.EventType = EventType
+    types_module.MessageType = MessageType
     sys.modules["app.schemas.types"] = types_module
     schemas_module.types = types_module
 
@@ -143,6 +148,9 @@ def _install_host_stubs():
             store[(instance_id, "__config__")] = copy.deepcopy(config)
             return True
 
+        def post_message(self, **kwargs):
+            messages.append(copy.deepcopy(kwargs))
+
     plugin_module._PluginBase = PluginBaseStub
     sys.modules["app.sdk.plugin"] = plugin_module
 
@@ -164,12 +172,12 @@ def _install_host_stubs():
 
     services_module.StorageHelper = StorageHelperStub
     sys.modules["app.sdk.services"] = services_module
-    return store, logs, StorageHelperStub
+    return store, logs, StorageHelperStub, messages
 
 
 if HAS_PYDANTIC:
     try:
-        STORE, LOGS, STORAGE_HELPER = _install_host_stubs()
+        STORE, LOGS, STORAGE_HELPER, MESSAGES = _install_host_stubs()
         PACKAGE_NAME = "app.plugins.mediaopenlistbridge"
         if PACKAGE_NAME not in sys.modules:
             spec = importlib.util.spec_from_file_location(
@@ -188,6 +196,7 @@ if HAS_PYDANTIC:
 else:
     STORE = {}
     LOGS = []
+    MESSAGES = []
     STORAGE_HELPER = None
     PLUGIN_MODULE = None
     PLUGIN_LOAD_ERROR = None
@@ -216,6 +225,7 @@ class PluginFlowTests(unittest.TestCase):
             self.fail(f"加载插件失败：{PLUGIN_LOAD_ERROR}")
         STORE.clear()
         LOGS.clear()
+        MESSAGES.clear()
         STORAGE_HELPER.storages = [
             SimpleNamespace(
                 id="openlist-id",
@@ -314,6 +324,7 @@ class PluginFlowTests(unittest.TestCase):
                 self._wait(
                     lambda: self._snapshot(plugin)["deliveries"]
                     and all(item["status"] == "notified" for item in self._snapshot(plugin)["deliveries"])
+                    and len(MESSAGES) >= 1
                 ),
                 self._snapshot(plugin),
             )
@@ -331,6 +342,12 @@ class PluginFlowTests(unittest.TestCase):
             )
             self.assertEqual(len(self.upload_client.calls), 2)
             self.assertTrue(all("/Remote/Movies/示例电影 (2026)/" in item[1] for item in self.upload_client.calls))
+            self.assertEqual(len(MESSAGES), 1)
+            summary = MESSAGES[0]
+            self.assertIn("媒体上传成功", summary["title"])
+            self.assertIn("示例电影", summary["title"])
+            self.assertIn("成功 2", summary["text"])
+            self.assertIn("movie_task", summary["text"])
 
             tasks_response = plugin.api_tasks()
             self.assertTrue(tasks_response.success)
@@ -373,6 +390,7 @@ class PluginFlowTests(unittest.TestCase):
                         item["status"] == "notified"
                         for item in self._snapshot(plugin)["deliveries"]
                     )
+                    and len(MESSAGES) >= 2
                 ),
                 self._snapshot(plugin),
             )
@@ -383,6 +401,9 @@ class PluginFlowTests(unittest.TestCase):
             self.assertEqual(len(snapshot["deliveries"]), 2)
             self.assertTrue(all(item["upload_task_id"] == retry_task["id"] for item in snapshot["deliveries"]))
             self.assertEqual([item["task"]["name"] for item in server_state.webhooks], ["movie_task", "tv_task"])
+            self.assertEqual(len(MESSAGES), 2)
+            self.assertIn("媒体上传失败", MESSAGES[0]["title"])
+            self.assertIn("媒体上传成功", MESSAGES[1]["title"])
 
     def test_all_skipped_notifies_only_when_rule_option_enabled(self):
         with LocalHttpServer() as (base, server_state):
