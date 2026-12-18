@@ -69,3 +69,9 @@ python -m unittest discover -s tests -t .
 ```
 
 流程测试需要宿主提供的 Pydantic。没有真实 MoviePilot 宿主时，测试使用隔离的最小宿主桩；真实事件载荷、存储实例、Vue 页面加载和 SmartStrm 执行结果仍需在 MoviePilot V3 与 SmartStrm 联调确认。
+
+## 发布注意
+
+MoviePilot V3 会按 `plugin_version` 长期缓存联邦入口。任何重新构建的产物或替换过的
+Release 压缩包都必须使用新的、从未发布过的版本号，不能复用旧版本号覆盖发布，否则
+浏览器中的旧 `remoteEntry.js` 会继续引用已不存在的旧分块。

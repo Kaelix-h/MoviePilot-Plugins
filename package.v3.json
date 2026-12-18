@@ -3,13 +3,15 @@
     "name": "整理后上传 OpenList 并联动 SmartStrm",
     "description": "在 MoviePilot 整理媒体后按规则上传到 OpenList，并在上传完成后按任务名触发 SmartStrm 的完整任务。",
     "labels": "媒体,OpenList,SmartStrm",
-    "version": "1.0.0",
+    "version": "1.0.2",
     "icon": "cloud.png",
     "author": "Kaelix-h",
     "level": 1,
     "system_version": ">=3.0.0",
     "release": true,
     "history": {
+      "v1.0.2": "修复复用已发布版本号导致浏览器继续使用旧联邦入口、组件加载失败的问题；更换版本缓存键并重新发布 Vue 产物。",
+      "v1.0.1": "插件更名为“整理后上传 OpenList 并联动 SmartStrm”，插件作者更新为 Kaelix-h。",
       "v1.0.0": "全新 MoviePilot V3 插件：支持按规则上传 OpenList、整理完成事件合并、失败重试、上传结果查询，以及上传完成后按任务名触发 SmartStrm 任务和持久通知记录。"
     }
   }
