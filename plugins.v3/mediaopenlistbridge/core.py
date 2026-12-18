@@ -47,6 +47,7 @@ TASK_HISTORY_LIMIT = 100
 DELIVERY_HISTORY_LIMIT = 200
 DEFAULT_CONFIG: dict[str, Any] = {
     "enabled": False,
+    "run_once": False,
     "webhook_url": "",
     "merge_delay": 60,
     "max_retries": 3,

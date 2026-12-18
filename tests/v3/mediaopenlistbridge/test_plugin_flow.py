@@ -507,7 +507,7 @@ class PluginFlowTests(unittest.TestCase):
         )
         dumped = json.dumps(response.model_dump())
         self.assertNotIn("must-not-leak", dumped)
-        self.assertNotIn("url", dumped)
+        self.assertNotIn("http://127.0.0.1:1", dumped)
 
         STORAGE_HELPER.storages[0] = SimpleNamespace(
             id="openlist-id",
@@ -597,6 +597,36 @@ class PluginFlowTests(unittest.TestCase):
             self.assertEqual(after["attempts"], 1)
             self.assertEqual(after["manual_retries"], 1)
             self.assertEqual(after["http_status"], 200)
+
+    def test_run_once_scans_enabled_rules_and_resets_switch(self):
+        with LocalHttpServer() as (base, _server_state):
+            config = self._config(
+                f"{base}/webhook/tokensecret",
+                rule={"smartstrm_tasks": []},
+            )
+            config["run_once"] = True
+            plugin = self._new_plugin(config)
+            self.assertTrue(
+                self._wait(
+                    lambda: any(
+                        task.get("status") == "success"
+                        and task.get("display_name", "").startswith("[立即运行]")
+                        for task in self._snapshot(plugin)["tasks"]
+                    )
+                ),
+                self._snapshot(plugin),
+            )
+            snapshot = self._snapshot(plugin)
+            run_task = next(
+                task
+                for task in snapshot["tasks"]
+                if task.get("display_name", "").startswith("[立即运行]")
+            )
+            self.assertEqual(run_task["status"], "success")
+            self.assertGreaterEqual(run_task["success_count"], 2)
+            saved = STORE.get(("MediaOpenListBridge", "__config__"))
+            self.assertIsNotNone(saved)
+            self.assertFalse(saved.get("run_once"))
 
 
 if __name__ == "__main__":

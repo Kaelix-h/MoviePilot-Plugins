@@ -157,6 +157,8 @@ class StorageOptionModel(BaseModel):
     type: str = ""
     configured: bool = False
     auth_mode: str = ""
+    config_keys: list[str] = []
+    status_note: str = ""
 
 
 class StorageListData(BaseModel):
@@ -187,7 +189,7 @@ class MediaOpenListBridge(_PluginBase):
     plugin_desc = "在 MoviePilot 整理媒体后按规则上传到 OpenList，并在上传完成后按任务名触发 SmartStrm 任务。"
     plugin_icon = "cloud.png"
     plugin_color = "#1976D2"
-    plugin_version = "1.0.4"
+    plugin_version = "1.0.5"
     plugin_author = "Kaelix-h"
     author_url = "https://github.com/Kaelix-h"
     plugin_config_prefix = "mediaopenlistbridge_"
@@ -229,6 +231,7 @@ class MediaOpenListBridge(_PluginBase):
                 config = {}
         config = config or {}
         self._enabled = bool(config.get("enabled", False))
+        run_once_requested = bool(config.get("run_once", False))
         raw_webhook_url = str(config.get("webhook_url") or "").strip()
         self._webhook_url = normalize_webhook_url(raw_webhook_url)
         if raw_webhook_url and not self._webhook_url:
@@ -249,6 +252,15 @@ class MediaOpenListBridge(_PluginBase):
             if not enabled_rules(self._rules):
                 logger.warning("媒体上传联动：插件已启用，但没有已配置存储实例的启用规则")
             self._start_workers()
+            if run_once_requested:
+                self._schedule_run_once()
+                try:
+                    config_copy = dict(config)
+                    config_copy["run_once"] = False
+                    self.update_config(config_copy)
+                    logger.info("媒体上传联动：已把“立即运行一次”开关复位为关闭")
+                except Exception as error:
+                    logger.warning(f"媒体上传联动：复位运行一次开关失败 error={type(error).__name__}")
 
     def get_state(self) -> bool:
         """只有启用且至少有一条可用上传规则时才监听整理事件。"""
@@ -816,6 +828,70 @@ class MediaOpenListBridge(_PluginBase):
         for thread in threads:
             thread.start()
 
+    def _schedule_run_once(self) -> None:
+        """配置页勾选“立即运行一次”后，扫描所有启用规则的媒体目录并上传。"""
+        if self._cond is None or self._stop_event is None or self._generation is None:
+            return
+        rules = enabled_rules(self._rules)
+        if not rules:
+            logger.warning("媒体上传联动：立即运行一次已请求，但没有可用的启用规则")
+            return
+        generation = self._generation
+        stop_event = self._stop_event
+        cond = self._cond
+        thread = threading.Thread(
+            target=self._run_once_worker,
+            args=(cond, stop_event, generation, rules),
+            name=f"{self.__class__.__name__}-run-once",
+            daemon=True,
+        )
+        self._threads.append(thread)
+        thread.start()
+        logger.info(f"媒体上传联动：已请求立即运行一次，将扫描 {len(rules)} 条启用规则")
+
+    def _run_once_worker(
+        self,
+        cond: threading.Condition,
+        stop_event: threading.Event,
+        generation: object,
+        rules: list[dict[str, Any]],
+    ) -> None:
+        """在后台扫描启用规则并创建任务，避免阻塞插件初始化。"""
+        for rule in rules:
+            if stop_event.is_set():
+                return
+            source_dir = rule["media_dir"]
+            logger.info(
+                f"媒体上传联动：立即运行扫描开始 rule={rule['name']} "
+                f"source={source_dir} target={rule['target_dir']} storage_id={rule['storage_id']}"
+            )
+            try:
+                items = collect_upload_items(source_dir, rule)
+            except Exception as error:
+                logger.error(
+                    f"媒体上传联动：立即运行扫描失败 rule={rule['name']} "
+                    f"source={source_dir} error={type(error).__name__}: {error}"
+                )
+                continue
+            files = make_file_records(items)
+            with cond:
+                if not self._is_current(generation, stop_event):
+                    return
+                task = new_task(
+                    rule=rule,
+                    source_dir=source_dir,
+                    display_name=f"[立即运行] {rule['name']}",
+                    files=files,
+                )
+                self._state["tasks"].append(task)
+                self._prune_locked()
+                self._persist_locked()
+                cond.notify_all()
+            logger.info(
+                f"媒体上传联动：立即运行已创建任务 rule={rule['name']} "
+                f"task_id={task['id']} files={len(files)} source={source_dir}"
+            )
+
     def _coordinator_loop(
         self,
         cond: threading.Condition,
@@ -1269,6 +1345,13 @@ class MediaOpenListBridge(_PluginBase):
         config = getattr(conf, "config", None) or {}
         if not isinstance(config, dict):
             raise RuntimeError("OpenList 存储配置无效")
+        diagnostic = self._openlist_storage_diagnostic(config)
+        logger.info(
+            f"媒体上传联动：准备使用存储 storage_id={storage_id} type={storage_type} "
+            f"name={getattr(conf, 'name', '')} configured={diagnostic['configured']} "
+            f"auth_mode={diagnostic['auth_mode']} keys={diagnostic['config_keys']} "
+            f"note={diagnostic['status_note']}"
+        )
         base_url, token, username, password = self._extract_openlist_credentials(config)
         client = OpenListClient(
             base_url,
@@ -1278,7 +1361,7 @@ class MediaOpenListBridge(_PluginBase):
             logger=lambda message: logger.warning(message),
         )
         if not client.available():
-            raise RuntimeError("OpenList 存储缺少地址或登录凭据")
+            raise RuntimeError(f"OpenList 存储配置不可用：{diagnostic['status_note']}")
         return client
 
     @staticmethod
@@ -1287,37 +1370,82 @@ class MediaOpenListBridge(_PluginBase):
     ) -> tuple[str, str, str | None, str | None]:
         """读取 V3 OpenList/Alist 的地址、永久令牌或用户名密码，不写入日志。"""
         base_url = ""
-        for key in ("base_url", "url", "host", "endpoint"):
+        for key in (
+            "base_url",
+            "url",
+            "host",
+            "endpoint",
+            "server",
+            "server_url",
+            "api_url",
+            "address",
+            "openlist_url",
+        ):
             value = str(config.get(key) or "").strip()
             if value:
                 base_url = value
                 break
         token = ""
-        for key in ("token", "access_token", "authorization", "Authorization"):
+        for key in (
+            "token",
+            "access_token",
+            "authorization",
+            "Authorization",
+            "api_token",
+            "api_key",
+            "apikey",
+            "accessKey",
+            "openlist_token",
+        ):
             value = str(config.get(key) or "").strip()
             if value:
                 token = value
                 break
-        username_value = config.get("username")
-        password_value = config.get("password")
+        username_value = next(
+            (config.get(key) for key in ("username", "account", "user") if config.get(key) is not None),
+            None,
+        )
+        password_value = next(
+            (config.get(key) for key in ("password", "passwd") if config.get(key) is not None),
+            None,
+        )
         username = str(username_value) if username_value is not None else None
         password = str(password_value) if password_value is not None else None
         return base_url, token, username, password
 
     @classmethod
-    def _openlist_auth_mode(cls, config: dict[str, Any]) -> tuple[bool, str]:
-        """判断存储登录配置是否完整，用于配置页提示。"""
+    def _openlist_storage_diagnostic(cls, config: dict[str, Any]) -> dict[str, Any]:
+        """判断存储配置完整度，并生成不含任何凭据值的诊断文本。"""
+        config_keys = [str(key) for key in (config.keys() if isinstance(config, dict) else [])]
         base_url, token, username, password = cls._extract_openlist_credentials(config)
+        configured = False
+        auth_mode = ""
+        missing: list[str] = []
         if not base_url:
-            return False, ""
-        if token:
-            return True, "token"
-        if username or password:
+            missing.append("地址字段")
+        else:
+            configured = True
+            auth_mode = "guest"
+        if base_url and token:
+            auth_mode = "token"
+        elif base_url and (username or password):
             if username and password:
-                return True, "password"
-            return False, "incomplete"
-        # 访客模式允许没有令牌和账号密码，是否能登录由 OpenList 最终决定。
-        return True, "guest"
+                auth_mode = "password"
+            else:
+                configured = False
+                auth_mode = "incomplete"
+                missing.append("账号或密码")
+        note = f"配置键:{','.join(config_keys) or '无'}"
+        if missing:
+            note += f";缺少:{','.join(missing)}"
+        elif configured:
+            note += f";登录方式:{auth_mode}"
+        return {
+            "configured": configured,
+            "auth_mode": auth_mode,
+            "config_keys": config_keys,
+            "status_note": note,
+        }
 
     @staticmethod
     def _is_openlist_type(storage_type: str) -> bool:
@@ -1339,14 +1467,22 @@ class MediaOpenListBridge(_PluginBase):
             storage_id = str(getattr(conf, "id", "") or "")
             config = getattr(conf, "config", None) or {}
             config_dict = config if isinstance(config, dict) else {}
-            configured, auth_mode = self._openlist_auth_mode(config_dict)
+            diagnostic = self._openlist_storage_diagnostic(config_dict)
+            logger.info(
+                f"媒体上传联动：发现存储实例 storage_id={storage_id} type={storage_type} "
+                f"name={getattr(conf, 'name', '')} configured={diagnostic['configured']} "
+                f"auth_mode={diagnostic['auth_mode']} keys={diagnostic['config_keys']} "
+                f"note={diagnostic['status_note']}"
+            )
             options.append(
                 StorageOptionModel(
                     id=storage_id,
                     name=str(getattr(conf, "name", "") or storage_id or storage_type),
                     type=storage_type,
-                    configured=configured,
-                    auth_mode=auth_mode,
+                    configured=diagnostic["configured"],
+                    auth_mode=diagnostic["auth_mode"],
+                    config_keys=diagnostic["config_keys"],
+                    status_note=diagnostic["status_note"],
                 )
             )
         return options

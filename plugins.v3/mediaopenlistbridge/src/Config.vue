@@ -61,6 +61,7 @@ const normalize = () => {
   const rules = Array.isArray(source.rules) ? source.rules.map(normalizeRule) : []
   return {
     enabled: source.enabled ?? false,
+    run_once: source.run_once ?? false,
     webhook_url: source.webhook_url || '',
     merge_delay: Number(source.merge_delay ?? 60),
     max_retries: Number(source.max_retries ?? 3),
@@ -183,6 +184,7 @@ const saveConfig = () => {
   }
   emit('save', {
     enabled: !!form.enabled,
+    run_once: !!form.run_once,
     webhook_url: form.webhook_url.trim(),
     merge_delay: Math.max(0, Number(form.merge_delay) || 0),
     max_retries: Math.max(0, Number(form.max_retries) || 0),
@@ -231,7 +233,18 @@ onMounted(loadStorages)
           <v-col cols="12" sm="6">
             <v-switch v-model="form.enabled" color="primary" density="comfortable" hide-details label="启用插件" />
           </v-col>
-          <v-col cols="12" sm="6" />
+          <v-col cols="12" sm="6">
+            <v-switch
+              v-model="form.run_once"
+              color="warning"
+              density="comfortable"
+              hide-details
+              label="立即运行一次"
+            />
+            <div class="text-caption text-medium-emphasis mt-1">
+              保存后扫描每条启用规则的媒体目录并上传；运行后开关会自动复位。
+            </div>
+          </v-col>
           <v-col cols="12">
             <v-text-field
               v-model="form.webhook_url"
