@@ -69,6 +69,7 @@ var Config_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 		const showWebhook = __mf_2(false);
 		const localError = __mf_2("");
 		const effectivePluginId = () => props.pluginId || "MediaOpenListBridge";
+		const storageRaw = (item) => item?.raw || item || {};
 		const sourceConfig = () => {
 			if (props.initialConfig && Object.keys(props.initialConfig).length) return props.initialConfig;
 			if (props.config && Object.keys(props.config).length) return props.config;
@@ -487,8 +488,8 @@ var Config_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 														"persistent-hint": "",
 														variant: "outlined"
 													}, {
-														item: __mf_19(({ props: itemProps, item }) => [__mf_11(_component_v_list_item, __mf_13({ ref_for: true }, itemProps, { subtitle: item.type }), {
-															append: __mf_19(() => [item.configured ? (__mf_16(), __mf_6(_component_v_chip, {
+														item: __mf_19(({ props: itemProps, item }) => [__mf_11(_component_v_list_item, __mf_13({ ref_for: true }, itemProps, { subtitle: storageRaw(item).type }), {
+															append: __mf_19(() => [storageRaw(item).configured ? (__mf_16(), __mf_6(_component_v_chip, {
 																key: 0,
 																color: "success",
 																size: "x-small",
@@ -686,5 +687,5 @@ var Config_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 			});
 		};
 	}
-}, [["__scopeId", "data-v-50c22ee7"]]);
+}, [["__scopeId", "data-v-4d9aee90"]]);
 export { Config_default as t };

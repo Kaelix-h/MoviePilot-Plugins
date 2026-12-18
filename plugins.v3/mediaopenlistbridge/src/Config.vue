@@ -27,6 +27,7 @@ const showWebhook = ref(false)
 const localError = ref('')
 
 const effectivePluginId = () => props.pluginId || 'MediaOpenListBridge'
+const storageRaw = (item) => item?.raw || item || {}
 const sourceConfig = () => {
   if (props.initialConfig && Object.keys(props.initialConfig).length) return props.initialConfig
   if (props.config && Object.keys(props.config).length) return props.config
@@ -317,9 +318,9 @@ onMounted(loadStorages)
                 variant="outlined"
               >
                 <template #item="{ props: itemProps, item }">
-                  <v-list-item v-bind="itemProps" :subtitle="item.type">
+                  <v-list-item v-bind="itemProps" :subtitle="storageRaw(item).type">
                     <template #append>
-                      <v-chip v-if="item.configured" color="success" size="x-small" variant="tonal">已配置</v-chip>
+                      <v-chip v-if="storageRaw(item).configured" color="success" size="x-small" variant="tonal">已配置</v-chip>
                       <v-chip v-else color="warning" size="x-small" variant="tonal">缺少地址或登录凭据</v-chip>
                     </template>
                   </v-list-item>
