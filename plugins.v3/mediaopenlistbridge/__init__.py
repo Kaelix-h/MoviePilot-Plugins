@@ -156,6 +156,7 @@ class StorageOptionModel(BaseModel):
     name: str
     type: str = ""
     configured: bool = False
+    auth_mode: str = ""
 
 
 class StorageListData(BaseModel):
@@ -186,7 +187,7 @@ class MediaOpenListBridge(_PluginBase):
     plugin_desc = "在 MoviePilot 整理媒体后按规则上传到 OpenList，并在上传完成后按任务名触发 SmartStrm 任务。"
     plugin_icon = "cloud.png"
     plugin_color = "#1976D2"
-    plugin_version = "1.0.2"
+    plugin_version = "1.0.3"
     plugin_author = "Kaelix-h"
     author_url = "https://github.com/Kaelix-h"
     plugin_config_prefix = "mediaopenlistbridge_"
@@ -1268,15 +1269,23 @@ class MediaOpenListBridge(_PluginBase):
         config = getattr(conf, "config", None) or {}
         if not isinstance(config, dict):
             raise RuntimeError("OpenList 存储配置无效")
-        base_url, token = self._extract_openlist_credentials(config)
-        client = OpenListClient(base_url, token, logger=lambda message: logger.warning(message))
+        base_url, token, username, password = self._extract_openlist_credentials(config)
+        client = OpenListClient(
+            base_url,
+            token,
+            username=username,
+            password=password,
+            logger=lambda message: logger.warning(message),
+        )
         if not client.available():
-            raise RuntimeError("OpenList 存储缺少地址或令牌")
+            raise RuntimeError("OpenList 存储缺少地址或登录凭据")
         return client
 
     @staticmethod
-    def _extract_openlist_credentials(config: dict[str, Any]) -> tuple[str, str]:
-        """兼容常见地址与令牌字段名，不把凭据写入日志。"""
+    def _extract_openlist_credentials(
+        config: dict[str, Any],
+    ) -> tuple[str, str, str | None, str | None]:
+        """读取 V3 OpenList/Alist 的地址、永久令牌或用户名密码，不写入日志。"""
         base_url = ""
         for key in ("base_url", "url", "host", "endpoint"):
             value = str(config.get(key) or "").strip()
@@ -1289,7 +1298,26 @@ class MediaOpenListBridge(_PluginBase):
             if value:
                 token = value
                 break
-        return base_url, token
+        username_value = config.get("username")
+        password_value = config.get("password")
+        username = str(username_value) if username_value is not None else None
+        password = str(password_value) if password_value is not None else None
+        return base_url, token, username, password
+
+    @classmethod
+    def _openlist_auth_mode(cls, config: dict[str, Any]) -> tuple[bool, str]:
+        """判断存储登录配置是否完整，用于配置页提示。"""
+        base_url, token, username, password = cls._extract_openlist_credentials(config)
+        if not base_url:
+            return False, ""
+        if token:
+            return True, "token"
+        if username or password:
+            if username and password:
+                return True, "password"
+            return False, "incomplete"
+        # 访客模式允许没有令牌和账号密码，是否能登录由 OpenList 最终决定。
+        return True, "guest"
 
     @staticmethod
     def _is_openlist_type(storage_type: str) -> bool:
@@ -1310,15 +1338,15 @@ class MediaOpenListBridge(_PluginBase):
                 continue
             storage_id = str(getattr(conf, "id", "") or "")
             config = getattr(conf, "config", None) or {}
-            base_url, token = self._extract_openlist_credentials(
-                config if isinstance(config, dict) else {}
-            )
+            config_dict = config if isinstance(config, dict) else {}
+            configured, auth_mode = self._openlist_auth_mode(config_dict)
             options.append(
                 StorageOptionModel(
                     id=storage_id,
                     name=str(getattr(conf, "name", "") or storage_id or storage_type),
                     type=storage_type,
-                    configured=bool(base_url and token),
+                    configured=configured,
+                    auth_mode=auth_mode,
                 )
             )
         return options

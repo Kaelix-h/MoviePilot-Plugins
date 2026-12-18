@@ -23,6 +23,7 @@ class ServerState:
         self.puts: list[dict] = []
         self.mkdirs: list[str] = []
         self.webhooks: list[dict] = []
+        self.login_requests: list[dict] = []
         self.redirect_targets_hit = 0
         self.fail_hash_puts = False
         self.fail_first_mkdir = False
@@ -49,6 +50,11 @@ def make_handler(state: ServerState):
             self.wfile.write(payload)
 
         def do_POST(self):
+            if self.path == "/api/auth/login":
+                request = json.loads(self._body() or b"{}")
+                state.login_requests.append(request)
+                self._send_json({"code": 200, "data": {"token": "session-token"}})
+                return
             if self.path == "/api/fs/get":
                 request = json.loads(self._body() or b"{}")
                 if request.get("path") in state.existing_files or request.get("path") in state.existing_dirs:
@@ -193,8 +199,8 @@ class OpenListClientTests(unittest.TestCase):
     def tearDown(self):
         self.temp_dir.cleanup()
 
-    def _client(self, base: str) -> openlist_module.OpenListClient:
-        return openlist_module.OpenListClient(base, "secret-token")
+    def _client(self, base: str, token: str = "secret-token", **kwargs) -> openlist_module.OpenListClient:
+        return openlist_module.OpenListClient(base, token, **kwargs)
 
     def test_skip_existing_without_upload(self):
         with LocalHttpServer() as (base, state):
@@ -255,6 +261,24 @@ class OpenListClientTests(unittest.TestCase):
             self.assertIn("/Remote", state.mkdirs)
             self.assertIn("/Remote/A", state.mkdirs)
             self.assertIn("/Remote/A/B", state.mkdirs)
+
+    def test_username_password_login_then_upload_uses_session_token(self):
+        with LocalHttpServer() as (base, state):
+            client = self._client(base, "", username="alice", password="login-password")
+            self.assertTrue(client.available())
+            result = client.upload(self.file, "/Remote/Movies/Film/movie.mkv", "skip")
+            self.assertEqual(result["status"], "success")
+            self.assertEqual(state.login_requests, [{"username": "alice", "password": "login-password"}])
+            self.assertEqual(state.puts[0]["headers"].get("authorization"), "session-token")
+
+    def test_guest_mode_logs_in_without_permanent_credentials(self):
+        with LocalHttpServer() as (base, state):
+            client = self._client(base, "")
+            self.assertTrue(client.available())
+            result = client.upload(self.file, "/Remote/Movies/Film/movie.mkv", "skip")
+            self.assertEqual(result["status"], "success")
+            self.assertEqual(state.login_requests, [{"username": None, "password": None}])
+            self.assertEqual(state.puts[0]["headers"].get("authorization"), "session-token")
 
 
 if __name__ == "__main__":

@@ -502,7 +502,7 @@ var Config_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 																size: "x-small",
 																variant: "tonal"
 															}, {
-																default: __mf_19(() => [..._cache[17] || (_cache[17] = [__mf_10("缺少地址或令牌", -1)])]),
+																default: __mf_19(() => [..._cache[17] || (_cache[17] = [__mf_10("缺少地址或登录凭据", -1)])]),
 																_: 1
 															}))]),
 															_: 2
@@ -686,5 +686,5 @@ var Config_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 			});
 		};
 	}
-}, [["__scopeId", "data-v-1727a726"]]);
+}, [["__scopeId", "data-v-50c22ee7"]]);
 export { Config_default as t };

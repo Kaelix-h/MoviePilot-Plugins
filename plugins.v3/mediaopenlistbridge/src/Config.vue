@@ -320,7 +320,7 @@ onMounted(loadStorages)
                   <v-list-item v-bind="itemProps" :subtitle="item.type">
                     <template #append>
                       <v-chip v-if="item.configured" color="success" size="x-small" variant="tonal">已配置</v-chip>
-                      <v-chip v-else color="warning" size="x-small" variant="tonal">缺少地址或令牌</v-chip>
+                      <v-chip v-else color="warning" size="x-small" variant="tonal">缺少地址或登录凭据</v-chip>
                     </template>
                   </v-list-item>
                 </template>

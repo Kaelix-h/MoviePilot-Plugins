@@ -44,7 +44,7 @@ SmartStrm 接口没有幂等键，插件不承诺“恰好执行一次”。网�
 
 ## 存储实例
 
-每条上传规则保存一个 OpenList 兼容存储实例 ID。执行时通过 MoviePilot V3 稳定存储接口按 ID 读取当前地址和令牌；实例被删除时任务失败，不会回退到其他同类型账号。当前使用 OpenList 兼容的 `/api/fs/get`、`/api/fs/mkdir` 和 `/api/fs/put` 直连上传，不依赖 V2 的存储回退逻辑。
+每条上传规则保存一个 OpenList 兼容存储实例 ID。执行时通过 MoviePilot V3 稳定存储接口按 ID 读取当前配置；支持 V3 内置 OpenList/Alist 的三种登录方式：永久令牌、用户名密码（向 `/api/auth/login` 换取会话令牌）和访客模式。实例被删除时任务失败，不会回退到其他同类型账号。当前使用 OpenList 兼容的 `/api/fs/get`、`/api/fs/mkdir` 和 `/api/fs/put` 直连上传，不依赖 V2 的存储回退逻辑。
 
 ## 数据与隔离
 

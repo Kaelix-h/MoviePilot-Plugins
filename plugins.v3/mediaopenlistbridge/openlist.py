@@ -25,6 +25,8 @@ class OpenListClient:
         base_url: str,
         token: str,
         *,
+        username: str | None = None,
+        password: str | None = None,
         http: HttpClient | None = None,
         upload_timeout: float = 600.0,
         logger: Callable[[str], None] | None = None,
@@ -33,6 +35,9 @@ class OpenListClient:
         self.token = str(token or "").strip()
         if self.token.lower().startswith("bearer "):
             self.token = self.token[7:].strip()
+        self.username = str(username).strip() if username is not None else None
+        self.password = str(password) if password is not None else None
+        self._session_token = ""
         self.http = http or HttpClient(timeout=30.0)
         self.upload_timeout = upload_timeout
         self._logger = logger or (lambda _message: None)
@@ -40,11 +45,52 @@ class OpenListClient:
         self._cached_hashes: dict[str, str] | None = None
 
     def available(self) -> bool:
-        """地址和令牌都存在时才允许创建上传任务。"""
-        return bool(self.base_url and self.token)
+        """地址存在且登录方式完整时允许创建上传任务。"""
+        if not self.base_url:
+            return False
+        if self.token:
+            return True
+        if self.username or self.password:
+            return bool(self.username and self.password)
+        # V3 的 OpenList/Alist 存储支持访客登录：地址和登录方式均为空凭据。
+        return True
+
+    def _login(self) -> str:
+        """使用用户名密码或访客模式向 OpenList 换取会话令牌。"""
+        try:
+            response = self.http.request(
+                "POST",
+                f"{self.base_url}/api/auth/login",
+                headers={"Content-Type": "application/json"},
+                json_body={"username": self.username, "password": self.password},
+                timeout=30.0,
+            )
+        except TransportError as error:
+            raise OpenListError(f"OpenList 登录请求失败：{error.message}") from None
+        try:
+            data = json.loads(response.body.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            raise OpenListError("OpenList 登录返回了无法解析的响应") from None
+        if not isinstance(data, dict):
+            raise OpenListError("OpenList 登录返回了无效响应")
+        code = data.get("code")
+        if code not in (None, 200):
+            raise OpenListError(f"OpenList 登录失败：{data.get('message') or '未知错误'}")
+        auth_data = data.get("data")
+        token = auth_data.get("token") if isinstance(auth_data, dict) else ""
+        if not isinstance(token, str) or not token.strip():
+            raise OpenListError("OpenList 登录失败：未返回令牌")
+        self._session_token = token.strip()
+        return self._session_token
+
+    def _auth_token(self) -> str:
+        """优先使用永久令牌，否则懒登录并复用本次任务内的会话令牌。"""
+        if self.token:
+            return self.token
+        return self._session_token or self._login()
 
     def _headers(self, extra: dict[str, str] | None = None) -> dict[str, str]:
-        headers = {"Authorization": self.token}
+        headers = {"Authorization": self._auth_token()}
         if extra:
             headers.update(extra)
         return headers

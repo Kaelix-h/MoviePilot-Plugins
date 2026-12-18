@@ -501,10 +501,39 @@ class PluginFlowTests(unittest.TestCase):
         self.assertTrue(response.success)
         self.assertEqual(len(response.data.items), 1)
         item = response.data.items[0]
-        self.assertEqual((item.id, item.name, item.type, item.configured), ("openlist-id", "OpenList A", "openlist", True))
+        self.assertEqual(
+            (item.id, item.name, item.type, item.configured, item.auth_mode),
+            ("openlist-id", "OpenList A", "openlist", True, "token"),
+        )
         dumped = json.dumps(response.model_dump())
         self.assertNotIn("must-not-leak", dumped)
         self.assertNotIn("url", dumped)
+
+        STORAGE_HELPER.storages[0] = SimpleNamespace(
+            id="openlist-id",
+            type="alist",
+            name="OpenList 账号密码",
+            config={"url": "http://127.0.0.1:1", "username": "alice", "password": "password-secret"},
+        )
+        password_response = plugin.api_storages()
+        password_item = password_response.data.items[0]
+        self.assertTrue(password_item.configured)
+        self.assertEqual(password_item.auth_mode, "password")
+        self.assertNotIn("password-secret", json.dumps(password_response.model_dump()))
+        password_client = PLUGIN_MODULE.MediaOpenListBridge._build_upload_client(plugin, "openlist-id")
+        self.assertTrue(password_client.available())
+        self.assertEqual((password_client.username, password_client.password), ("alice", "password-secret"))
+
+        STORAGE_HELPER.storages[0] = SimpleNamespace(
+            id="openlist-id",
+            type="alist",
+            name="OpenList 访客",
+            config={"url": "http://127.0.0.1:1"},
+        )
+        guest_response = plugin.api_storages()
+        guest_item = guest_response.data.items[0]
+        self.assertTrue(guest_item.configured)
+        self.assertEqual(guest_item.auth_mode, "guest")
 
     def test_transient_notification_failure_retries_with_bound_then_needs_manual_retry(self):
         with LocalHttpServer() as (base, _server_state):
