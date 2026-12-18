@@ -248,7 +248,7 @@ var Config_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 				"min-height": "100%"
 			}, {
 				default: __mf_19(() => [
-					__mf_9("div", _hoisted_1, [_cache[10] || (_cache[10] = __mf_9("div", null, [__mf_9("div", { class: "text-h6 font-weight-medium" }, "媒体上传与 SmartStrm 联动"), __mf_9("div", { class: "text-body-2 text-medium-emphasis" }, " OpenList 上传完成后，按任务名触发 SmartStrm 的完整任务 ")], -1)), __mf_11(_component_v_btn, {
+					__mf_9("div", _hoisted_1, [_cache[10] || (_cache[10] = __mf_9("div", null, [__mf_9("div", { class: "text-h6 font-weight-medium" }, "整理后上传 OpenList 并联动 SmartStrm"), __mf_9("div", { class: "text-body-2 text-medium-emphasis" }, " OpenList 上传完成后，按任务名触发 SmartStrm 的完整任务 ")], -1)), __mf_11(_component_v_btn, {
 						variant: "text",
 						onClick: _cache[0] || (_cache[0] = ($event) => emit("close"))
 					}, {
@@ -686,5 +686,5 @@ var Config_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 			});
 		};
 	}
-}, [["__scopeId", "data-v-d8aedb37"]]);
+}, [["__scopeId", "data-v-1727a726"]]);
 export { Config_default as t };

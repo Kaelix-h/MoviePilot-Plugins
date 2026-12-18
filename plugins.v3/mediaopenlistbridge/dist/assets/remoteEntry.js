@@ -1,4 +1,4 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/Config-wQ0CCfqf.css","assets/Page-DHWgiyQg.css"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/Config-pZxmJr1v.css","assets/Page-ydqlvsRa.css"])))=>i.map(i=>d[i]);
 import { t as init$1 } from "./dist-C_Si945e.js";
 import { t as share } from "./helpers-BNnGRgYn.js";
 import { t as __vitePreload } from "./vite-preload-helper-DCCMlpyX.js";
@@ -43,7 +43,7 @@ var virtual_mf_exposes___mfe_internal__MediaOpenListBridge__assets_remoteEntry_j
 	"./Config": async () => {
 		await injectCssAssets("./Config");
 		await Promise.all([]);
-		const importModule = await loadExposedModule("./Config", () => __vitePreload(() => import("./Config-Chf_rhMs.js"), __vite__mapDeps([0])));
+		const importModule = await loadExposedModule("./Config", () => __vitePreload(() => import("./Config-h7fobO3p.js"), __vite__mapDeps([0])));
 		const dependencyPending = importModule && importModule.__mf_remote_dependency_pending;
 		if (dependencyPending && typeof dependencyPending.then === "function") await dependencyPending;
 		const exportModule = {};
@@ -57,7 +57,7 @@ var virtual_mf_exposes___mfe_internal__MediaOpenListBridge__assets_remoteEntry_j
 	"./Page": async () => {
 		await injectCssAssets("./Page");
 		await Promise.all([]);
-		const importModule = await loadExposedModule("./Page", () => __vitePreload(() => import("./Page-DaKhndbj.js"), __vite__mapDeps([1])));
+		const importModule = await loadExposedModule("./Page", () => __vitePreload(() => import("./Page-G7DziHQb.js"), __vite__mapDeps([1])));
 		const dependencyPending = importModule && importModule.__mf_remote_dependency_pending;
 		if (dependencyPending && typeof dependencyPending.then === "function") await dependencyPending;
 		const exportModule = {};

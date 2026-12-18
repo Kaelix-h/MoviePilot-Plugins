@@ -1,5 +1,5 @@
 import { n as __mf_0 } from "./_plugin-vue_export-helper-YRvka41m.js";
-import { t as Config_default } from "./Config-B4Jr2vNE.js";
+import { t as Config_default } from "./Config-CmeDMTQT.js";
 // \0vite/modulepreload-polyfill.js
 (function polyfill() {
 	const relList = document.createElement("link").relList;

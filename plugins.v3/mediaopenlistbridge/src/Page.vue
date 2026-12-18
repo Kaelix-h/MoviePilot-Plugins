@@ -228,7 +228,7 @@ onBeforeUnmount(() => {
   <v-sheet class="plugin-root mob-page pa-4 pa-sm-6 mx-auto" color="surface" max-width="1240" min-height="100%">
     <div class="d-flex justify-space-between align-start flex-wrap ga-3 mb-5">
       <div>
-        <div class="text-h6 font-weight-medium">媒体上传与 SmartStrm 联动</div>
+        <div class="text-h6 font-weight-medium">整理后上传 OpenList 并联动 SmartStrm</div>
         <div class="text-body-2 text-medium-emphasis">上传状态和通知结果分开记录，任务每 10 秒自动刷新</div>
       </div>
       <div class="d-flex flex-wrap ga-2">

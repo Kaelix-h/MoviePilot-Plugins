@@ -1,6 +1,6 @@
 # MediaOpenListBridge
 
-面向 MoviePilot V3 的 OpenList 上传与 SmartStrm 联动插件。
+在 MoviePilot 中整理媒体后上传 OpenList，并在上传完成后联动 SmartStrm。面向 MoviePilot V3。
 
 ## 功能
 

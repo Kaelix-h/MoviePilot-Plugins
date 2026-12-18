@@ -210,7 +210,7 @@ onMounted(loadStorages)
   <v-sheet class="plugin-root mob-config pa-4 pa-sm-6 mx-auto" color="surface" max-width="1180" min-height="100%">
     <div class="d-flex align-start justify-space-between mb-6 ga-4">
       <div>
-        <div class="text-h6 font-weight-medium">媒体上传与 SmartStrm 联动</div>
+        <div class="text-h6 font-weight-medium">整理后上传 OpenList 并联动 SmartStrm</div>
         <div class="text-body-2 text-medium-emphasis">
           OpenList 上传完成后，按任务名触发 SmartStrm 的完整任务
         </div>

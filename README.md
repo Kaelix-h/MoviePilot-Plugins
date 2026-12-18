@@ -2,7 +2,7 @@
 
 这是面向 **MoviePilot V3** 的第三方插件仓库，当前只维护一个插件：
 
-**媒体上传与 SmartStrm 联动（`MediaOpenListBridge`）**
+**整理后上传 OpenList 并联动 SmartStrm（`MediaOpenListBridge`）**
 
 - 插件源码：[plugins.v3/mediaopenlistbridge/__init__.py](./plugins.v3/mediaopenlistbridge/__init__.py)
 - 插件使用说明：[plugins.v3/mediaopenlistbridge/README.md](./plugins.v3/mediaopenlistbridge/README.md)

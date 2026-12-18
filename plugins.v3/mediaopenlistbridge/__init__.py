@@ -182,13 +182,13 @@ class ClearHistoryData(BaseModel):
 class MediaOpenListBridge(_PluginBase):
     """按整理规则上传 OpenList，并在上传完成后通知 SmartStrm。"""
 
-    plugin_name = "媒体上传与 SmartStrm 联动"
+    plugin_name = "整理后上传 OpenList 并联动 SmartStrm"
     plugin_desc = "在 MoviePilot 整理媒体后按规则上传到 OpenList，并在上传完成后按任务名触发 SmartStrm 任务。"
     plugin_icon = "cloud.png"
     plugin_color = "#1976D2"
-    plugin_version = "1.0.0"
-    plugin_author = "ALBUM"
-    author_url = ""
+    plugin_version = "1.0.1"
+    plugin_author = "Kaelix-h"
+    author_url = "https://github.com/Kaelix-h"
     plugin_config_prefix = "mediaopenlistbridge_"
     plugin_order = 99
     auth_level = 1
