@@ -189,7 +189,7 @@ class MediaOpenListBridge(_PluginBase):
     plugin_desc = "在 MoviePilot 整理媒体后按规则上传到 OpenList，并在上传完成后按任务名触发 SmartStrm 任务。"
     plugin_icon = "cloud.png"
     plugin_color = "#1976D2"
-    plugin_version = "1.0.7"
+    plugin_version = "1.0.8"
     plugin_author = "Kaelix-h"
     author_url = "https://github.com/Kaelix-h"
     plugin_config_prefix = "mediaopenlistbridge_"

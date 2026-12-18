@@ -358,24 +358,38 @@ var Page_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 				"min-height": "100%"
 			}, {
 				default: __mf_19(() => [
-					__mf_9("div", _hoisted_1, [_cache[12] || (_cache[12] = __mf_9("div", null, [__mf_9("div", { class: "text-h6 font-weight-medium" }, "整理后上传 OpenList 并联动 SmartStrm"), __mf_9("div", { class: "text-body-2 text-medium-emphasis" }, "上传状态和通知结果分开记录，任务每 10 秒自动刷新")], -1)), __mf_9("div", _hoisted_2, [__mf_11(_component_v_btn, {
-						loading: loading.value,
-						"prepend-icon": "mdi-refresh",
-						variant: "tonal",
-						onClick: _cache[0] || (_cache[0] = ($event) => loadAll(true))
-					}, {
-						default: __mf_19(() => [..._cache[10] || (_cache[10] = [__mf_10("刷新", -1)])]),
-						_: 1
-					}, 8, ["loading"]), __mf_11(_component_v_btn, {
-						color: "error",
-						disabled: !!actionLoading.value,
-						"prepend-icon": "mdi-delete-sweep-outline",
-						variant: "text",
-						onClick: clearHistory
-					}, {
-						default: __mf_19(() => [..._cache[11] || (_cache[11] = [__mf_10("清空终态历史", -1)])]),
-						_: 1
-					}, 8, ["disabled"])])]),
+					__mf_9("div", _hoisted_1, [_cache[14] || (_cache[14] = __mf_9("div", null, [__mf_9("div", { class: "text-h6 font-weight-medium" }, "整理后上传 OpenList 并联动 SmartStrm"), __mf_9("div", { class: "text-body-2 text-medium-emphasis" }, "上传状态和通知结果分开记录，任务每 10 秒自动刷新")], -1)), __mf_9("div", _hoisted_2, [
+						__mf_11(_component_v_btn, {
+							loading: loading.value,
+							"prepend-icon": "mdi-refresh",
+							variant: "tonal",
+							onClick: _cache[0] || (_cache[0] = ($event) => loadAll(true))
+						}, {
+							default: __mf_19(() => [..._cache[11] || (_cache[11] = [__mf_10("刷新", -1)])]),
+							_: 1
+						}, 8, ["loading"]),
+						__mf_11(_component_v_btn, {
+							color: "error",
+							disabled: !!actionLoading.value,
+							loading: actionLoading.value === "clear",
+							"prepend-icon": "mdi-delete-sweep-outline",
+							title: "清空已结束的上传任务与通知历史",
+							variant: "tonal",
+							onClick: clearHistory
+						}, {
+							default: __mf_19(() => [..._cache[12] || (_cache[12] = [__mf_10("清空", -1)])]),
+							_: 1
+						}, 8, ["disabled", "loading"]),
+						__mf_11(_component_v_btn, {
+							color: "primary",
+							"prepend-icon": "mdi-cog-outline",
+							variant: "tonal",
+							onClick: _cache[1] || (_cache[1] = ($event) => emit("switch"))
+						}, {
+							default: __mf_19(() => [..._cache[13] || (_cache[13] = [__mf_10("配置", -1)])]),
+							_: 1
+						})
+					])]),
 					errorMessage.value ? (__mf_16(), __mf_6(_component_v_alert, {
 						key: 0,
 						class: "mb-4",
@@ -383,7 +397,7 @@ var Page_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 						type: "error",
 						variant: "tonal",
 						closable: "",
-						"onClick:close": _cache[1] || (_cache[1] = ($event) => errorMessage.value = "")
+						"onClick:close": _cache[2] || (_cache[2] = ($event) => errorMessage.value = "")
 					}, {
 						default: __mf_19(() => [__mf_10(__mf_3(errorMessage.value), 1)]),
 						_: 1
@@ -399,7 +413,7 @@ var Page_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 							}, {
 								default: __mf_19(() => [__mf_11(_component_v_card, { variant: "tonal" }, {
 									default: __mf_19(() => [__mf_11(_component_v_card_text, null, {
-										default: __mf_19(() => [_cache[13] || (_cache[13] = __mf_9("div", { class: "text-caption" }, "上传任务", -1)), __mf_9("div", _hoisted_3, __mf_3(taskTotal.value), 1)]),
+										default: __mf_19(() => [_cache[15] || (_cache[15] = __mf_9("div", { class: "text-caption" }, "上传任务", -1)), __mf_9("div", _hoisted_3, __mf_3(taskTotal.value), 1)]),
 										_: 1
 									})]),
 									_: 1
@@ -412,7 +426,7 @@ var Page_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 							}, {
 								default: __mf_19(() => [__mf_11(_component_v_card, { variant: "tonal" }, {
 									default: __mf_19(() => [__mf_11(_component_v_card_text, null, {
-										default: __mf_19(() => [_cache[14] || (_cache[14] = __mf_9("div", { class: "text-caption" }, "上传失败 / 执行中", -1)), __mf_9("div", _hoisted_4, __mf_3(taskFailed.value) + " / " + __mf_3(taskActive.value), 1)]),
+										default: __mf_19(() => [_cache[16] || (_cache[16] = __mf_9("div", { class: "text-caption" }, "上传失败 / 执行中", -1)), __mf_9("div", _hoisted_4, __mf_3(taskFailed.value) + " / " + __mf_3(taskActive.value), 1)]),
 										_: 1
 									})]),
 									_: 1
@@ -425,7 +439,7 @@ var Page_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 							}, {
 								default: __mf_19(() => [__mf_11(_component_v_card, { variant: "tonal" }, {
 									default: __mf_19(() => [__mf_11(_component_v_card_text, null, {
-										default: __mf_19(() => [_cache[15] || (_cache[15] = __mf_9("div", { class: "text-caption" }, "通知待处理", -1)), __mf_9("div", _hoisted_5, __mf_3(deliveryPending.value), 1)]),
+										default: __mf_19(() => [_cache[17] || (_cache[17] = __mf_9("div", { class: "text-caption" }, "通知待处理", -1)), __mf_9("div", _hoisted_5, __mf_3(deliveryPending.value), 1)]),
 										_: 1
 									})]),
 									_: 1
@@ -438,7 +452,7 @@ var Page_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 							}, {
 								default: __mf_19(() => [__mf_11(_component_v_card, { variant: "tonal" }, {
 									default: __mf_19(() => [__mf_11(_component_v_card_text, null, {
-										default: __mf_19(() => [_cache[16] || (_cache[16] = __mf_9("div", { class: "text-caption" }, "通知失败 / 未知", -1)), __mf_9("div", _hoisted_6, __mf_3(deliveryFailed.value) + " / " + __mf_3(deliveryUnknown.value), 1)]),
+										default: __mf_19(() => [_cache[18] || (_cache[18] = __mf_9("div", { class: "text-caption" }, "通知失败 / 未知", -1)), __mf_9("div", _hoisted_6, __mf_3(deliveryFailed.value) + " / " + __mf_3(deliveryUnknown.value), 1)]),
 										_: 1
 									})]),
 									_: 1
@@ -450,15 +464,15 @@ var Page_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 					}),
 					__mf_11(_component_v_tabs, {
 						modelValue: tab.value,
-						"onUpdate:modelValue": _cache[2] || (_cache[2] = ($event) => tab.value = $event),
+						"onUpdate:modelValue": _cache[3] || (_cache[3] = ($event) => tab.value = $event),
 						color: "primary",
 						class: "mb-4"
 					}, {
 						default: __mf_19(() => [__mf_11(_component_v_tab, { value: "tasks" }, {
-							default: __mf_19(() => [..._cache[17] || (_cache[17] = [__mf_10("上传任务", -1)])]),
+							default: __mf_19(() => [..._cache[19] || (_cache[19] = [__mf_10("上传任务", -1)])]),
 							_: 1
 						}), __mf_11(_component_v_tab, { value: "deliveries" }, {
-							default: __mf_19(() => [..._cache[18] || (_cache[18] = [__mf_10("SmartStrm 通知", -1)])]),
+							default: __mf_19(() => [..._cache[20] || (_cache[20] = [__mf_10("SmartStrm 通知", -1)])]),
 							_: 1
 						})]),
 						_: 1
@@ -469,14 +483,14 @@ var Page_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 						type: "info",
 						variant: "tonal"
 					}, {
-						default: __mf_19(() => [..._cache[19] || (_cache[19] = [__mf_10("暂无上传任务", -1)])]),
+						default: __mf_19(() => [..._cache[21] || (_cache[21] = [__mf_10("暂无上传任务", -1)])]),
 						_: 1
 					})) : (__mf_16(), __mf_8("div", _hoisted_8, [__mf_11(_component_v_table, {
 						density: "comfortable",
 						"fixed-header": "",
 						hover: ""
 					}, {
-						default: __mf_19(() => [_cache[23] || (_cache[23] = __mf_9("thead", null, [__mf_9("tr", null, [
+						default: __mf_19(() => [_cache[25] || (_cache[25] = __mf_9("thead", null, [__mf_9("tr", null, [
 							__mf_9("th", null, "名称 / 规则"),
 							__mf_9("th", null, "状态"),
 							__mf_9("th", null, "文件"),
@@ -505,7 +519,7 @@ var Page_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 										variant: "text",
 										onClick: ($event) => showTaskDetail(task)
 									}, {
-										default: __mf_19(() => [..._cache[20] || (_cache[20] = [__mf_10("详情", -1)])]),
+										default: __mf_19(() => [..._cache[22] || (_cache[22] = [__mf_10("详情", -1)])]),
 										_: 1
 									}, 8, ["onClick"]),
 									task.status === "failed" ? (__mf_16(), __mf_6(_component_v_btn, {
@@ -516,7 +530,7 @@ var Page_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 										variant: "text",
 										onClick: ($event) => retryTask(task)
 									}, {
-										default: __mf_19(() => [..._cache[21] || (_cache[21] = [__mf_10("重试上传", -1)])]),
+										default: __mf_19(() => [..._cache[23] || (_cache[23] = [__mf_10("重试上传", -1)])]),
 										_: 1
 									}, 8, ["loading", "onClick"])) : __mf_7("", true),
 									!["pending", "running"].includes(task.status) ? (__mf_16(), __mf_6(_component_v_btn, {
@@ -526,7 +540,7 @@ var Page_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 										variant: "text",
 										onClick: ($event) => rescanTask(task)
 									}, {
-										default: __mf_19(() => [..._cache[22] || (_cache[22] = [__mf_10("扫描同步", -1)])]),
+										default: __mf_19(() => [..._cache[24] || (_cache[24] = [__mf_10("扫描同步", -1)])]),
 										_: 1
 									}, 8, ["loading", "onClick"])) : __mf_7("", true)
 								])])
@@ -539,7 +553,7 @@ var Page_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 							icon: "mdi-chevron-left",
 							size: "small",
 							variant: "text",
-							onClick: _cache[3] || (_cache[3] = ($event) => changeTaskPage(taskPage.value - 1))
+							onClick: _cache[4] || (_cache[4] = ($event) => changeTaskPage(taskPage.value - 1))
 						}, null, 8, ["disabled"]),
 						__mf_9("span", _hoisted_18, __mf_3(taskPage.value) + " / " + __mf_3(taskPageCount.value), 1),
 						__mf_11(_component_v_btn, {
@@ -547,7 +561,7 @@ var Page_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 							icon: "mdi-chevron-right",
 							size: "small",
 							variant: "text",
-							onClick: _cache[4] || (_cache[4] = ($event) => changeTaskPage(taskPage.value + 1))
+							onClick: _cache[5] || (_cache[5] = ($event) => changeTaskPage(taskPage.value + 1))
 						}, null, 8, ["disabled"])
 					])) : __mf_7("", true)])) : (__mf_16(), __mf_8("div", _hoisted_19, [!deliveries.value.length ? (__mf_16(), __mf_6(_component_v_alert, {
 						key: 0,
@@ -555,14 +569,14 @@ var Page_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 						type: "info",
 						variant: "tonal"
 					}, {
-						default: __mf_19(() => [..._cache[24] || (_cache[24] = [__mf_10("暂无 SmartStrm 通知记录", -1)])]),
+						default: __mf_19(() => [..._cache[26] || (_cache[26] = [__mf_10("暂无 SmartStrm 通知记录", -1)])]),
 						_: 1
 					})) : (__mf_16(), __mf_8("div", _hoisted_20, [__mf_11(_component_v_table, {
 						density: "comfortable",
 						"fixed-header": "",
 						hover: ""
 					}, {
-						default: __mf_19(() => [_cache[26] || (_cache[26] = __mf_9("thead", null, [__mf_9("tr", null, [
+						default: __mf_19(() => [_cache[28] || (_cache[28] = __mf_9("thead", null, [__mf_9("tr", null, [
 							__mf_9("th", null, "媒体 / 任务名"),
 							__mf_9("th", null, "通知状态"),
 							__mf_9("th", null, "尝试次数"),
@@ -595,7 +609,7 @@ var Page_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 									variant: "text",
 									onClick: ($event) => retryDelivery(delivery)
 								}, {
-									default: __mf_19(() => [..._cache[25] || (_cache[25] = [__mf_10("重新通知", -1)])]),
+									default: __mf_19(() => [..._cache[27] || (_cache[27] = [__mf_10("重新通知", -1)])]),
 									_: 1
 								}, 8, ["loading", "onClick"])) : __mf_7("", true)])
 							]);
@@ -607,7 +621,7 @@ var Page_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 							icon: "mdi-chevron-left",
 							size: "small",
 							variant: "text",
-							onClick: _cache[5] || (_cache[5] = ($event) => changeDeliveryPage(deliveryPage.value - 1))
+							onClick: _cache[6] || (_cache[6] = ($event) => changeDeliveryPage(deliveryPage.value - 1))
 						}, null, 8, ["disabled"]),
 						__mf_9("span", _hoisted_31, __mf_3(deliveryPage.value) + " / " + __mf_3(deliveryPageCount.value), 1),
 						__mf_11(_component_v_btn, {
@@ -615,12 +629,12 @@ var Page_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 							icon: "mdi-chevron-right",
 							size: "small",
 							variant: "text",
-							onClick: _cache[6] || (_cache[6] = ($event) => changeDeliveryPage(deliveryPage.value + 1))
+							onClick: _cache[7] || (_cache[7] = ($event) => changeDeliveryPage(deliveryPage.value + 1))
 						}, null, 8, ["disabled"])
 					])) : __mf_7("", true)])),
 					__mf_11(_component_v_dialog, {
 						modelValue: detailOpen.value,
-						"onUpdate:modelValue": _cache[9] || (_cache[9] = ($event) => detailOpen.value = $event),
+						"onUpdate:modelValue": _cache[10] || (_cache[10] = ($event) => detailOpen.value = $event),
 						"max-width": "960"
 					}, {
 						default: __mf_19(() => [selectedTask.value ? (__mf_16(), __mf_6(_component_v_card, { key: 0 }, {
@@ -629,7 +643,7 @@ var Page_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 									default: __mf_19(() => [__mf_9("span", _hoisted_32, __mf_3(selectedTask.value.display_name || selectedTask.value.id), 1), __mf_11(_component_v_btn, {
 										icon: "mdi-close",
 										variant: "text",
-										onClick: _cache[7] || (_cache[7] = ($event) => detailOpen.value = false)
+										onClick: _cache[8] || (_cache[8] = ($event) => detailOpen.value = false)
 									})]),
 									_: 1
 								}),
@@ -659,11 +673,11 @@ var Page_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 												_: 1
 											})
 										]),
-										__mf_9("div", _hoisted_34, [_cache[27] || (_cache[27] = __mf_9("strong", null, "本地目录：", -1)), __mf_10(__mf_3(selectedTask.value.source_dir), 1)]),
-										__mf_9("div", _hoisted_35, [_cache[28] || (_cache[28] = __mf_9("strong", null, "OpenList 目标：", -1)), __mf_10(__mf_3(selectedTask.value.target_dir), 1)]),
-										selectedTask.value.error ? (__mf_16(), __mf_8("div", _hoisted_36, [_cache[29] || (_cache[29] = __mf_9("strong", null, "错误：", -1)), __mf_10(__mf_3(selectedTask.value.error), 1)])) : __mf_7("", true),
+										__mf_9("div", _hoisted_34, [_cache[29] || (_cache[29] = __mf_9("strong", null, "本地目录：", -1)), __mf_10(__mf_3(selectedTask.value.source_dir), 1)]),
+										__mf_9("div", _hoisted_35, [_cache[30] || (_cache[30] = __mf_9("strong", null, "OpenList 目标：", -1)), __mf_10(__mf_3(selectedTask.value.target_dir), 1)]),
+										selectedTask.value.error ? (__mf_16(), __mf_8("div", _hoisted_36, [_cache[31] || (_cache[31] = __mf_9("strong", null, "错误：", -1)), __mf_10(__mf_3(selectedTask.value.error), 1)])) : __mf_7("", true),
 										__mf_9("div", _hoisted_37, [__mf_11(_component_v_table, { density: "compact" }, {
-											default: __mf_19(() => [_cache[30] || (_cache[30] = __mf_9("thead", null, [__mf_9("tr", null, [
+											default: __mf_19(() => [_cache[32] || (_cache[32] = __mf_9("thead", null, [__mf_9("tr", null, [
 												__mf_9("th", null, "本地文件"),
 												__mf_9("th", null, "OpenList 路径"),
 												__mf_9("th", null, "状态"),
@@ -691,9 +705,9 @@ var Page_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 								__mf_11(_component_v_card_actions, { class: "justify-end" }, {
 									default: __mf_19(() => [__mf_11(_component_v_btn, {
 										variant: "text",
-										onClick: _cache[8] || (_cache[8] = ($event) => detailOpen.value = false)
+										onClick: _cache[9] || (_cache[9] = ($event) => detailOpen.value = false)
 									}, {
-										default: __mf_19(() => [..._cache[31] || (_cache[31] = [__mf_10("关闭", -1)])]),
+										default: __mf_19(() => [..._cache[33] || (_cache[33] = [__mf_10("关闭", -1)])]),
 										_: 1
 									})]),
 									_: 1
@@ -708,5 +722,5 @@ var Page_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 			});
 		};
 	}
-}, [["__scopeId", "data-v-dd976ced"]]);
+}, [["__scopeId", "data-v-e7405e96"]]);
 export { Page_default as default };

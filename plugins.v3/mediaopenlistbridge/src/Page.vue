@@ -233,7 +233,16 @@ onBeforeUnmount(() => {
       </div>
       <div class="d-flex flex-wrap ga-2">
         <v-btn :loading="loading" prepend-icon="mdi-refresh" variant="tonal" @click="loadAll(true)">刷新</v-btn>
-        <v-btn color="error" :disabled="!!actionLoading" prepend-icon="mdi-delete-sweep-outline" variant="text" @click="clearHistory">清空终态历史</v-btn>
+        <v-btn
+          color="error"
+          :disabled="!!actionLoading"
+          :loading="actionLoading === 'clear'"
+          prepend-icon="mdi-delete-sweep-outline"
+          title="清空已结束的上传任务与通知历史"
+          variant="tonal"
+          @click="clearHistory"
+        >清空</v-btn>
+        <v-btn color="primary" prepend-icon="mdi-cog-outline" variant="tonal" @click="emit('switch')">配置</v-btn>
       </div>
     </div>
 
