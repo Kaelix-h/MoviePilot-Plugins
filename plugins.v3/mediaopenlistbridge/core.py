@@ -65,6 +65,25 @@ def now_text() -> str:
     return datetime.now().astimezone().isoformat(timespec="seconds")
 
 
+def format_display_time(value: Any) -> str:
+    """把持久化的 ISO 时间转换为通知中易读的本地时间。"""
+    text = str(value or "").strip()
+    if not text:
+        return "-"
+    from datetime import datetime
+
+    try:
+        normalized = text
+        if normalized.lower().endswith("z"):
+            normalized = f"{normalized[:-1]}+00:00"
+        parsed = datetime.fromisoformat(normalized)
+        if parsed.tzinfo is not None:
+            parsed = parsed.astimezone()
+        return parsed.strftime("%Y-%m-%d %H:%M:%S")
+    except (TypeError, ValueError):
+        return text.replace("T", " ")
+
+
 def new_id() -> str:
     """生成任务和通知记录标识。"""
     return uuid.uuid4().hex
@@ -362,6 +381,101 @@ def should_notify_smartstrm(task: dict[str, Any]) -> bool:
         return True
     rule = task.get("rule") if isinstance(task.get("rule"), dict) else {}
     return bool(rule.get("smartstrm_on_skipped")) and present_media > 0
+
+
+def build_task_summary(task: dict[str, Any]) -> tuple[str, str]:
+    """生成突出结果的上传汇总标题与简短正文。"""
+    counts = task_counts(task)
+    status = str(task.get("status") or "")
+    rule = task.get("rule") if isinstance(task.get("rule"), dict) else {}
+    rule_name = str(task.get("rule_name") or "").strip()
+    raw_name = str(task.get("display_name") or rule_name or "任务").strip() or "任务"
+    run_now = raw_name.startswith("[立即运行] ")
+    display_name = raw_name[len("[立即运行] "):].strip() if run_now else raw_name
+    if not display_name:
+        display_name = rule_name or "任务"
+    status_label = {
+        "success": "成功",
+        "failed": "失败",
+        "skipped": "已跳过",
+        "cancelled": "已取消",
+    }.get(status, "结束")
+    title = f"媒体上传{status_label}：{display_name}"
+    if run_now:
+        title += "（立即运行）"
+
+    total = counts["file_count"]
+    success = counts["success_count"]
+    skipped = counts["skipped_count"]
+    failed = counts["failed_count"]
+    cancelled = counts["cancelled_count"]
+    if status == "success":
+        summary = f"成功上传 {success} 个文件"
+        extras: list[str] = []
+        if skipped:
+            extras.append(f"跳过 {skipped} 个已存在文件")
+        if failed:
+            extras.append(f"失败 {failed} 个")
+        if cancelled:
+            extras.append(f"取消 {cancelled} 个")
+        if extras:
+            summary += "（" + "，".join(extras) + "）"
+        summary += "。"
+    elif status == "failed":
+        if failed:
+            summary = f"上传失败 {failed} 个文件"
+        elif cancelled:
+            summary = f"上传已取消 {cancelled} 个文件"
+        else:
+            summary = "上传失败"
+        extras = []
+        if success:
+            extras.append(f"成功 {success} 个")
+        if skipped:
+            extras.append(f"跳过 {skipped} 个已存在文件")
+        if cancelled and failed:
+            extras.append(f"取消 {cancelled} 个")
+        if extras:
+            summary += "（" + "，".join(extras) + "）"
+        summary += "。"
+    elif status == "skipped":
+        if total == 0:
+            summary = "没有可上传的文件。"
+        elif skipped:
+            summary = f"{skipped} 个文件均已存在，本次无需上传。"
+        else:
+            summary = "任务已跳过。"
+    elif status == "cancelled":
+        summary = "上传任务已取消。"
+    else:
+        summary = (
+            f"共 {total} 个文件：成功 {success} 个，"
+            f"跳过 {skipped} 个，失败 {failed} 个。"
+        )
+
+    details: list[str] = []
+    if rule_name and rule_name != display_name:
+        details.append(f"规则：{rule_name}")
+    target_dir = str(task.get("target_dir") or "").strip()
+    if target_dir:
+        details.append(f"OpenList 目标：{target_dir}")
+    if status == "failed" and task.get("error"):
+        error_text = " ".join(str(task.get("error") or "").split())
+        if len(error_text) > 200:
+            error_text = f"{error_text[:200]}…"
+        if error_text:
+            details.append(f"错误：{error_text}")
+    targets = normalize_task_names(rule.get("smartstrm_tasks"))
+    if targets:
+        names = "、".join(targets)
+        if should_notify_smartstrm(task):
+            details.append(f"SmartStrm：已排队（{names}）")
+        else:
+            details.append(f"SmartStrm：未触发（任务：{names}）")
+    details.append(
+        f"时间：{format_display_time(task.get('finished_at') or task.get('updated_at'))}"
+    )
+    return title, "\n".join([summary, "", *details])
 
 
 def normalize_webhook_url(value: Any) -> str:

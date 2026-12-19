@@ -252,5 +252,108 @@ class SmartStrmContractTests(unittest.TestCase):
         self.assertIsNone(decision.next_delay)
 
 
+class UploadSummaryTests(unittest.TestCase):
+    def _task(self, **overrides):
+        task = {
+            "status": "skipped",
+            "rule_name": "蜗居",
+            "display_name": "[立即运行] 蜗居",
+            "source_dir": "/vol2/1000/HHD2/links/电视剧/蜗居 (2009)",
+            "target_dir": "/云盘/移动云盘139/video/电视剧/蜗居 (2009)",
+            "finished_at": "2026-12-19T11:20:28+08:00",
+            "updated_at": "2026-12-19T11:20:28+08:00",
+            "file_count": 71,
+            "success_count": 0,
+            "skipped_count": 71,
+            "failed_count": 0,
+            "cancelled_count": 0,
+            "error": "",
+            "files": [],
+            "rule": {
+                "smartstrm_tasks": ["移动云盘139"],
+                "smartstrm_on_skipped": False,
+            },
+        }
+        task.update(overrides)
+        if "files" not in overrides:
+            task["files"] = [
+                {"is_media": True, "status": status_name}
+                for status_name, count_key in (
+                    ("success", "success_count"),
+                    ("skipped", "skipped_count"),
+                    ("failed", "failed_count"),
+                    ("cancelled", "cancelled_count"),
+                )
+                for _ in range(task.get(count_key, 0))
+            ]
+        return task
+
+    def test_all_skipped_summary_is_concise_and_has_normal_time(self):
+        title, text = core.build_task_summary(self._task())
+        self.assertEqual(title, "媒体上传已跳过：蜗居（立即运行）")
+        self.assertIn("71 个文件均已存在，本次无需上传。", text)
+        self.assertNotIn("规则：", text)
+        self.assertNotIn("来源：", text)
+        self.assertNotIn("结果：", text)
+        self.assertIn("OpenList 目标：/云盘/移动云盘139/video/电视剧/蜗居 (2009)", text)
+        self.assertIn("SmartStrm：未触发（任务：移动云盘139）", text)
+        self.assertRegex(text, r"时间：\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}")
+        self.assertNotIn("T11:20:28", text)
+        self.assertNotIn("+08:00", text)
+
+    def test_success_summary_highlights_result_and_queued_tasks(self):
+        task = self._task(
+            status="success",
+            rule_name="电影规则",
+            display_name="示例电影",
+            file_count=3,
+            success_count=2,
+            skipped_count=1,
+            files=[
+                {"is_media": True, "status": "success"},
+                {"is_media": True, "status": "success"},
+                {"is_media": False, "status": "skipped"},
+            ],
+            rule={"smartstrm_tasks": ["movie_task", "tv_task"], "smartstrm_on_skipped": False},
+        )
+        title, text = core.build_task_summary(task)
+        self.assertEqual(title, "媒体上传成功：示例电影")
+        self.assertTrue(text.startswith("成功上传 2 个文件（跳过 1 个已存在文件）。\n\n"))
+        self.assertIn("规则：电影规则", text)
+        self.assertIn("SmartStrm：已排队（movie_task、tv_task）", text)
+
+    def test_failed_summary_includes_error_and_truncates_long_text(self):
+        task = self._task(
+            status="failed",
+            rule_name="电影规则",
+            display_name="示例电影",
+            file_count=5,
+            success_count=2,
+            skipped_count=1,
+            failed_count=2,
+            error="上传失败：" + "x" * 300,
+            rule={"smartstrm_tasks": [], "smartstrm_on_skipped": False},
+        )
+        title, text = core.build_task_summary(task)
+        self.assertEqual(title, "媒体上传失败：示例电影")
+        self.assertTrue(
+            text.startswith("上传失败 2 个文件（成功 2 个，跳过 1 个已存在文件）。\n\n")
+        )
+        self.assertIn("错误：上传失败：" + "x" * 100, text)
+        self.assertIn("…", text)
+        self.assertNotIn("SmartStrm：", text)
+        self.assertNotIn("x" * 250, text)
+
+    def test_format_display_time_handles_iso_and_empty_values(self):
+        stamp = "2026-12-19T11:20:28+08:00"
+        from datetime import datetime
+
+        expected = datetime.fromisoformat(stamp).astimezone().strftime("%Y-%m-%d %H:%M:%S")
+        self.assertEqual(core.format_display_time(stamp), expected)
+        self.assertEqual(core.format_display_time(""), "-")
+        self.assertEqual(core.format_display_time(None), "-")
+        self.assertEqual(core.format_display_time("not-a-time"), "not-a-time")
+
+
 if __name__ == "__main__":
     unittest.main()

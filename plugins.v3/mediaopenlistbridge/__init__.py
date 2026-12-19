@@ -26,6 +26,7 @@ from .core import (
     SCRAPING_EXTS,
     SUBTITLE_EXTS,
     TASK_HISTORY_LIMIT,
+    build_task_summary,
     collect_upload_items,
     endpoint_fingerprint,
     enabled_rules,
@@ -189,7 +190,7 @@ class MediaOpenListBridge(_PluginBase):
     plugin_desc = "在 MoviePilot 整理媒体后按规则上传到 OpenList，并在上传完成后按任务名触发 SmartStrm 任务。"
     plugin_icon = "cloud.png"
     plugin_color = "#1976D2"
-    plugin_version = "1.0.10"
+    plugin_version = "1.0.11"
     plugin_author = "Kaelix-h"
     author_url = "https://github.com/Kaelix-h"
     plugin_config_prefix = "mediaopenlistbridge_"
@@ -1173,38 +1174,8 @@ class MediaOpenListBridge(_PluginBase):
         if not self._notify_summary:
             return
         try:
-            counts = task_counts(task)
             status = str(task.get("status") or "")
-            status_label = {
-                "success": "成功",
-                "failed": "失败",
-                "skipped": "已完成（无可上传文件或文件均已存在）",
-            }.get(status, status or "未知")
-            rule = task.get("rule") if isinstance(task.get("rule"), dict) else {}
-            targets = normalize_task_names(rule.get("smartstrm_tasks"))
-            lines = [
-                f"规则：{task.get('rule_name') or '-'}",
-                f"结果：{status_label}",
-                f"来源：{task.get('source_dir') or '-'}",
-                f"OpenList 目标：{task.get('target_dir') or '-'}",
-                f"文件：共 {counts['file_count']} 个，成功 {counts['success_count']}，"
-                f"跳过 {counts['skipped_count']}，失败 {counts['failed_count']}",
-            ]
-            if task.get("error"):
-                lines.append(f"错误：{task.get('error')}")
-            if targets:
-                if should_notify_smartstrm(task):
-                    lines.append(f"SmartStrm：已生成 {len(targets)} 个任务的通知记录（{'、'.join(targets)}）")
-                else:
-                    lines.append(f"SmartStrm：本次未触发（已配置任务：{'、'.join(targets)}）")
-            else:
-                lines.append("SmartStrm：未配置联动任务")
-            lines.append(f"时间：{task.get('finished_at') or task.get('updated_at') or '-'}")
-            status_title = {"success": "成功", "failed": "失败", "skipped": "已跳过"}.get(status, "结束")
-            title = (
-                f"媒体上传{status_title}："
-                f"{task.get('display_name') or task.get('rule_name') or '任务'}"
-            )
+            title, text = build_task_summary(task)
             icon = str(getattr(self, "plugin_icon", "") or "").strip()
             if icon and not icon.lower().startswith(("http://", "https://")):
                 icon = f"plugin:{icon.rsplit('/', 1)[-1]}"
@@ -1214,7 +1185,7 @@ class MediaOpenListBridge(_PluginBase):
                 schemas.Message(
                     mtype=MessageType.Plugin,
                     title=title,
-                    text="\n".join(lines),
+                    text=text,
                     icon=icon or None,
                 )
             )

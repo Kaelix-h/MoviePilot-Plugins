@@ -368,8 +368,11 @@ class PluginFlowTests(unittest.TestCase):
             summary = MESSAGES[0]
             self.assertIn("媒体上传成功", summary["title"])
             self.assertIn("示例电影", summary["title"])
-            self.assertIn("成功 2", summary["text"])
-            self.assertIn("movie_task", summary["text"])
+            self.assertIn("成功上传 2 个文件。", summary["text"])
+            self.assertIn("规则：电影规则", summary["text"])
+            self.assertIn("SmartStrm：已排队（movie_task、tv_task）", summary["text"])
+            self.assertNotRegex(summary["text"], r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}")
+            self.assertNotIn("点击查看", summary["text"])
             self.assertIsNone(summary.get("link"))
 
             tasks_response = plugin.api_tasks()
@@ -453,6 +456,14 @@ class PluginFlowTests(unittest.TestCase):
             self.assertEqual(self._snapshot(plugin)["deliveries"], [])
             self.assertEqual(server_state.webhooks, [])
             self.assertEqual(self.upload_client.calls, [])
+            self.assertEqual(len(MESSAGES), 1)
+            skipped_summary = MESSAGES[0]
+            self.assertEqual(skipped_summary["title"], "媒体上传已跳过：示例电影")
+            self.assertIn("2 个文件均已存在，本次无需上传。", skipped_summary["text"])
+            self.assertIn("规则：电影规则", skipped_summary["text"])
+            self.assertIn("SmartStrm：未触发（任务：movie_task、tv_task）", skipped_summary["text"])
+            self.assertNotIn("来源：", skipped_summary["text"])
+            self.assertNotIn("结果：", skipped_summary["text"])
             plugin.stop_service()
             self.plugins.remove(plugin)
 
