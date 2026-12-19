@@ -1,13 +1,14 @@
 import { a as __mf_11, b as __mf_8, d as __mf_17, f as __mf_18, g as __mf_4, h as __mf_3, i as __mf_10, l as __mf_15, m as __mf_2, o as __mf_12, p as __mf_19, r as __mf_1, s as __mf_13, t as _plugin_vue_export_helper_default, u as __mf_16, v as __mf_6, x as __mf_9, y as __mf_7 } from "./_plugin-vue_export-helper-YRvka41m.js";
 // src/Config.vue
 var _hoisted_1 = { class: "d-flex align-start justify-space-between mb-6 ga-4" };
-var _hoisted_2 = { class: "d-flex justify-space-between align-center flex-wrap ga-3 mb-3" };
-var _hoisted_3 = { class: "text-caption text-medium-emphasis" };
-var _hoisted_4 = { class: "d-flex align-center flex-wrap ga-2" };
-var _hoisted_5 = { class: "font-weight-medium" };
-var _hoisted_6 = { class: "text-caption text-medium-emphasis" };
-var _hoisted_7 = { class: "d-flex flex-wrap ga-2 mt-4" };
-var _hoisted_8 = { class: "d-flex justify-end flex-wrap ga-2 mt-6" };
+var _hoisted_2 = { class: "d-flex flex-wrap align-center ga-2" };
+var _hoisted_3 = { class: "d-flex justify-space-between align-center flex-wrap ga-3 mb-3" };
+var _hoisted_4 = { class: "text-caption text-medium-emphasis" };
+var _hoisted_5 = { class: "d-flex align-center flex-wrap ga-2" };
+var _hoisted_6 = { class: "font-weight-medium" };
+var _hoisted_7 = { class: "text-caption text-medium-emphasis" };
+var _hoisted_8 = { class: "d-flex flex-wrap ga-2 mt-4" };
+var _hoisted_9 = { class: "d-flex justify-end flex-wrap ga-2 mt-6" };
 var Config_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 	__name: "Config",
 	props: {
@@ -68,6 +69,7 @@ var Config_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 		const loadingStorages = __mf_2(false);
 		const showWebhook = __mf_2(false);
 		const localError = __mf_2("");
+		const verifyingRemote = __mf_2(false);
 		const effectivePluginId = () => props.pluginId || "MediaOpenListBridge";
 		const storageRaw = (item) => item?.raw || item || {};
 		const sourceConfig = () => {
@@ -129,6 +131,31 @@ var Config_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 				localError.value = "加载 OpenList 存储实例失败";
 			} finally {
 				loadingStorages.value = false;
+			}
+		};
+		const verifyRemote = async () => {
+			if (verifyingRemote.value) return;
+			if (!(hostConfirm ? await hostConfirm({
+				type: "warn",
+				title: "全量校验远端",
+				content: "将忽略本地上传记录，按已保存的启用规则重新核对所有远端文件；缺失文件会按规则补传，可能耗时较长。",
+				confirmText: "开始校验",
+				cancelText: "取消"
+			}) : globalThis.confirm?.("忽略本地上传记录，重新核对所有启用规则的远端文件？"))) return;
+			verifyingRemote.value = true;
+			localError.value = "";
+			try {
+				const response = await callApi("post", apiPath("/verify-remote"), {});
+				if (!response?.success) {
+					localError.value = response?.message || "启动全量校验失败";
+					hostToast?.error(localError.value);
+					return;
+				}
+				hostToast?.success(response.message || "已开始全量校验远端");
+			} catch (error) {
+				localError.value = "启动全量校验失败，请稍后重试";
+			} finally {
+				verifyingRemote.value = false;
 			}
 		};
 		const addRule = () => {
@@ -305,14 +332,25 @@ var Config_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 										cols: "12",
 										sm: "6"
 									}, {
-										default: __mf_19(() => [__mf_11(_component_v_switch, {
+										default: __mf_19(() => [__mf_9("div", _hoisted_2, [__mf_11(_component_v_switch, {
 											modelValue: form.run_once,
 											"onUpdate:modelValue": _cache[2] || (_cache[2] = ($event) => form.run_once = $event),
+											class: "flex-grow-0",
 											color: "warning",
 											density: "comfortable",
 											"hide-details": "",
 											label: "立即运行一次"
-										}, null, 8, ["modelValue"]), _cache[16] || (_cache[16] = __mf_9("div", { class: "text-caption text-medium-emphasis mt-1" }, " 保存后扫描每条启用规则的媒体目录并上传；运行后开关会自动复位。 ", -1))]),
+										}, null, 8, ["modelValue"]), __mf_11(_component_v_btn, {
+											loading: verifyingRemote.value,
+											color: "primary",
+											"prepend-icon": "mdi-magnify",
+											size: "small",
+											variant: "tonal",
+											onClick: verifyRemote
+										}, {
+											default: __mf_19(() => [..._cache[16] || (_cache[16] = [__mf_10(" 全量校验远端 ", -1)])]),
+											_: 1
+										}, 8, ["loading"])]), _cache[17] || (_cache[17] = __mf_9("div", { class: "text-caption text-medium-emphasis mt-1" }, " 立即运行只处理本地记录未命中的新增或变化文件，运行后开关会自动复位；全量校验忽略本地记录， 按已保存的启用规则核对远端并补传缺失文件，可能耗时较长。 ", -1))]),
 										_: 1
 									}),
 									__mf_11(_component_v_col, { cols: "12" }, {
@@ -323,7 +361,7 @@ var Config_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 											density: "comfortable",
 											"hide-details": "",
 											label: "上传任务完成后发送汇总通知"
-										}, null, 8, ["modelValue"]), _cache[17] || (_cache[17] = __mf_9("div", { class: "text-caption text-medium-emphasis mt-1" }, " 通过 MoviePilot 已配置的通知渠道发送规则、结果、文件数量、错误和已排队的 SmartStrm 任务。 ", -1))]),
+										}, null, 8, ["modelValue"]), _cache[18] || (_cache[18] = __mf_9("div", { class: "text-caption text-medium-emphasis mt-1" }, " 通过 MoviePilot 已配置的通知渠道发送规则、结果、文件数量、错误和已排队的 SmartStrm 任务。 ", -1))]),
 										_: 1
 									}),
 									__mf_11(_component_v_col, { cols: "12" }, {
@@ -423,13 +461,13 @@ var Config_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 						})]),
 						_: 1
 					}),
-					__mf_9("div", _hoisted_2, [__mf_9("div", null, [_cache[18] || (_cache[18] = __mf_9("div", { class: "text-subtitle-1 font-weight-medium" }, "上传规则", -1)), __mf_9("div", _hoisted_3, __mf_3(form.rules.filter((rule) => rule.enabled).length) + "/" + __mf_3(form.rules.length) + " 条启用 ", 1)]), __mf_11(_component_v_btn, {
+					__mf_9("div", _hoisted_3, [__mf_9("div", null, [_cache[19] || (_cache[19] = __mf_9("div", { class: "text-subtitle-1 font-weight-medium" }, "上传规则", -1)), __mf_9("div", _hoisted_4, __mf_3(form.rules.filter((rule) => rule.enabled).length) + "/" + __mf_3(form.rules.length) + " 条启用 ", 1)]), __mf_11(_component_v_btn, {
 						color: "primary",
 						"prepend-icon": "mdi-plus",
 						variant: "tonal",
 						onClick: addRule
 					}, {
-						default: __mf_19(() => [..._cache[19] || (_cache[19] = [__mf_10("新增规则", -1)])]),
+						default: __mf_19(() => [..._cache[20] || (_cache[20] = [__mf_10("新增规则", -1)])]),
 						_: 1
 					})]),
 					localError.value ? (__mf_16(), __mf_6(_component_v_alert, {
@@ -448,7 +486,7 @@ var Config_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 						type: "warning",
 						variant: "tonal"
 					}, {
-						default: __mf_19(() => [..._cache[20] || (_cache[20] = [__mf_10(" 当前没有上传规则，插件启用后不会上传，也不会通知 SmartStrm。 ", -1)])]),
+						default: __mf_19(() => [..._cache[21] || (_cache[21] = [__mf_10(" 当前没有上传规则，插件启用后不会上传，也不会通知 SmartStrm。 ", -1)])]),
 						_: 1
 					})) : (__mf_16(), __mf_6(_component_v_expansion_panels, {
 						key: 2,
@@ -465,7 +503,7 @@ var Config_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 								elevation: "0"
 							}, {
 								default: __mf_19(() => [__mf_11(_component_v_expansion_panel_title, null, {
-									default: __mf_19(() => [__mf_9("div", _hoisted_4, [
+									default: __mf_19(() => [__mf_9("div", _hoisted_5, [
 										__mf_11(_component_v_icon, {
 											color: rule.enabled ? "primary" : "disabled",
 											size: "small"
@@ -473,8 +511,8 @@ var Config_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 											default: __mf_19(() => [__mf_10(__mf_3(rule.enabled ? "mdi-check-circle" : "mdi-pause-circle-outline"), 1)]),
 											_: 2
 										}, 1032, ["color"]),
-										__mf_9("span", _hoisted_5, __mf_3(rule.name || `规则 ${index + 1}`), 1),
-										__mf_9("span", _hoisted_6, __mf_3(rule.media_dir || "未设置媒体库目录"), 1),
+										__mf_9("span", _hoisted_6, __mf_3(rule.name || `规则 ${index + 1}`), 1),
+										__mf_9("span", _hoisted_7, __mf_3(rule.media_dir || "未设置媒体库目录"), 1),
 										rule.smartstrm_tasks?.length ? (__mf_16(), __mf_6(_component_v_chip, {
 											key: 0,
 											size: "x-small",
@@ -541,7 +579,7 @@ var Config_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 																size: "x-small",
 																variant: "tonal"
 															}, {
-																default: __mf_19(() => [..._cache[21] || (_cache[21] = [__mf_10("已配置", -1)])]),
+																default: __mf_19(() => [..._cache[22] || (_cache[22] = [__mf_10("已配置", -1)])]),
 																_: 1
 															})) : (__mf_16(), __mf_6(_component_v_chip, {
 																key: 1,
@@ -549,7 +587,7 @@ var Config_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 																size: "x-small",
 																variant: "tonal"
 															}, {
-																default: __mf_19(() => [..._cache[22] || (_cache[22] = [__mf_10("缺少地址或登录凭据", -1)])]),
+																default: __mf_19(() => [..._cache[23] || (_cache[23] = [__mf_10("缺少地址或登录凭据", -1)])]),
 																_: 1
 															}))]),
 															_: 2
@@ -658,8 +696,8 @@ var Config_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 											_: 2
 										}, 1024),
 										__mf_11(_component_v_divider, { class: "my-5" }),
-										_cache[25] || (_cache[25] = __mf_9("div", { class: "text-subtitle-2 mb-2" }, "上传完成后的 SmartStrm 联动", -1)),
-										_cache[26] || (_cache[26] = __mf_9("div", { class: "text-body-2 text-medium-emphasis mb-4" }, " 填写 SmartStrm 中已存在的任务名。每个任务名分别发送最小请求并触发整个任务，不限定子目录，也不覆盖任务配置。 ", -1)),
+										_cache[26] || (_cache[26] = __mf_9("div", { class: "text-subtitle-2 mb-2" }, "上传完成后的 SmartStrm 联动", -1)),
+										_cache[27] || (_cache[27] = __mf_9("div", { class: "text-body-2 text-medium-emphasis mb-4" }, " 填写 SmartStrm 中已存在的任务名。每个任务名分别发送最小请求并触发整个任务，不限定子目录，也不覆盖任务配置。 ", -1)),
 										__mf_11(_component_v_row, { dense: "" }, {
 											default: __mf_19(() => [__mf_11(_component_v_col, { cols: "12" }, {
 												default: __mf_19(() => [__mf_11(_component_v_combobox, {
@@ -688,13 +726,13 @@ var Config_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 											}, 1024)]),
 											_: 2
 										}, 1024),
-										__mf_9("div", _hoisted_7, [__mf_11(_component_v_btn, {
+										__mf_9("div", _hoisted_8, [__mf_11(_component_v_btn, {
 											size: "small",
 											variant: "text",
 											"prepend-icon": "mdi-content-copy",
 											onClick: ($event) => cloneRule(rule)
 										}, {
-											default: __mf_19(() => [..._cache[23] || (_cache[23] = [__mf_10("复制规则", -1)])]),
+											default: __mf_19(() => [..._cache[24] || (_cache[24] = [__mf_10("复制规则", -1)])]),
 											_: 1
 										}, 8, ["onClick"]), __mf_11(_component_v_btn, {
 											color: "error",
@@ -703,7 +741,7 @@ var Config_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 											"prepend-icon": "mdi-delete-outline",
 											onClick: ($event) => removeRule(index)
 										}, {
-											default: __mf_19(() => [..._cache[24] || (_cache[24] = [__mf_10("删除规则", -1)])]),
+											default: __mf_19(() => [..._cache[25] || (_cache[25] = [__mf_10("删除规则", -1)])]),
 											_: 1
 										}, 8, ["onClick"])])
 									]),
@@ -714,18 +752,18 @@ var Config_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 						}), 128))]),
 						_: 1
 					}, 8, ["modelValue"])),
-					__mf_9("div", _hoisted_8, [__mf_11(_component_v_btn, {
+					__mf_9("div", _hoisted_9, [__mf_11(_component_v_btn, {
 						variant: "text",
 						onClick: _cache[11] || (_cache[11] = ($event) => emit("close"))
 					}, {
-						default: __mf_19(() => [..._cache[27] || (_cache[27] = [__mf_10("取消", -1)])]),
+						default: __mf_19(() => [..._cache[28] || (_cache[28] = [__mf_10("取消", -1)])]),
 						_: 1
 					}), __mf_11(_component_v_btn, {
 						color: "primary",
 						"prepend-icon": "mdi-content-save-outline",
 						onClick: saveConfig
 					}, {
-						default: __mf_19(() => [..._cache[28] || (_cache[28] = [__mf_10("保存配置", -1)])]),
+						default: __mf_19(() => [..._cache[29] || (_cache[29] = [__mf_10("保存配置", -1)])]),
 						_: 1
 					})])
 				]),
@@ -733,5 +771,5 @@ var Config_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 			});
 		};
 	}
-}, [["__scopeId", "data-v-7d7b1388"]]);
+}, [["__scopeId", "data-v-709afa42"]]);
 export { Config_default as t };

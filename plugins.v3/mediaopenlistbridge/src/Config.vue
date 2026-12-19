@@ -25,6 +25,7 @@ const expandedRules = ref([])
 const loadingStorages = ref(false)
 const showWebhook = ref(false)
 const localError = ref('')
+const verifyingRemote = ref(false)
 
 const effectivePluginId = () => props.pluginId || 'MediaOpenListBridge'
 const storageRaw = (item) => item?.raw || item || {}
@@ -100,6 +101,36 @@ const loadStorages = async () => {
     localError.value = '加载 OpenList 存储实例失败'
   } finally {
     loadingStorages.value = false
+  }
+}
+
+const verifyRemote = async () => {
+  if (verifyingRemote.value) return
+  const confirmed = hostConfirm
+    ? await hostConfirm({
+        type: 'warn',
+        title: '全量校验远端',
+        content:
+          '将忽略本地上传记录，按已保存的启用规则重新核对所有远端文件；缺失文件会按规则补传，可能耗时较长。',
+        confirmText: '开始校验',
+        cancelText: '取消',
+      })
+    : globalThis.confirm?.('忽略本地上传记录，重新核对所有启用规则的远端文件？')
+  if (!confirmed) return
+  verifyingRemote.value = true
+  localError.value = ''
+  try {
+    const response = await callApi('post', apiPath('/verify-remote'), {})
+    if (!response?.success) {
+      localError.value = response?.message || '启动全量校验失败'
+      hostToast?.error(localError.value)
+      return
+    }
+    hostToast?.success(response.message || '已开始全量校验远端')
+  } catch (error) {
+    localError.value = '启动全量校验失败，请稍后重试'
+  } finally {
+    verifyingRemote.value = false
   }
 }
 
@@ -243,16 +274,30 @@ onMounted(loadStorages)
             <v-switch v-model="form.enabled" color="primary" density="comfortable" hide-details label="启用插件" />
           </v-col>
           <v-col cols="12" sm="6">
-            <v-switch
-              v-model="form.run_once"
-              color="warning"
-              density="comfortable"
-              hide-details
-              label="立即运行一次"
-            />
+            <div class="d-flex flex-wrap align-center ga-2">
+              <v-switch
+                v-model="form.run_once"
+                class="flex-grow-0"
+                color="warning"
+                density="comfortable"
+                hide-details
+                label="立即运行一次"
+              />
+              <v-btn
+                :loading="verifyingRemote"
+                color="primary"
+                prepend-icon="mdi-magnify"
+                size="small"
+                variant="tonal"
+                @click="verifyRemote"
+              >
+                全量校验远端
+              </v-btn>
+            </div>
             <div class="text-caption text-medium-emphasis mt-1">
-              保存后扫描每条启用规则的媒体目录并上传；运行后开关会自动复位。
-              </div>
+              立即运行只处理本地记录未命中的新增或变化文件，运行后开关会自动复位；全量校验忽略本地记录，
+              按已保存的启用规则核对远端并补传缺失文件，可能耗时较长。
+            </div>
           </v-col>
           <v-col cols="12">
             <v-switch

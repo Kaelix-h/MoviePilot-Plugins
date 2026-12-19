@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import posixpath
 import re
 import uuid
@@ -295,14 +296,18 @@ def collect_upload_items(
         seen.add(local_key)
         remote_path = join_remote(target_dir, relative.as_posix())
         try:
-            size = local_resolved.stat().st_size
+            stat = local_resolved.stat()
+            size = int(stat.st_size)
+            mtime_ns = int(stat.st_mtime_ns)
         except OSError:
             size = 0
+            mtime_ns = 0
         items.append(
             {
                 "local_path": local_key,
                 "remote_path": remote_path,
                 "size": size,
+                "mtime_ns": mtime_ns,
                 "is_media": suffix in MEDIA_EXTS,
             }
         )
@@ -318,6 +323,7 @@ def make_file_records(items: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
                 "local_path": str(item.get("local_path") or ""),
                 "remote_path": str(item.get("remote_path") or ""),
                 "size": to_int(item.get("size"), 0, minimum=0),
+                "mtime_ns": to_int(item.get("mtime_ns"), 0, minimum=0),
                 "is_media": bool(item.get("is_media", False)),
                 "status": "pending",
                 "message": "",
@@ -325,6 +331,41 @@ def make_file_records(items: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
             }
         )
     return result
+
+
+def upload_index_key(rule_id: str, storage_id: str, local_path: str) -> str:
+    """返回上传记录的稳定键，不直接把路径拼成可能含分隔符的明文键。"""
+    payload = json.dumps(
+        [str(rule_id), str(storage_id), str(local_path)],
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def upload_index_matches(
+    record: Any,
+    *,
+    rule: dict[str, Any],
+    scope: str,
+    item: dict[str, Any],
+) -> bool:
+    """判断上传记录能否作为该文件的本地快速跳过依据。"""
+    if not isinstance(record, dict) or not scope:
+        return False
+    item_mtime = to_int(item.get("mtime_ns"), 0, minimum=0)
+    if item_mtime <= 0:
+        return False
+    return (
+        record.get("rule_id") == str(rule.get("id") or "")
+        and record.get("storage_id") == str(rule.get("storage_id") or "")
+        and record.get("scope") == scope
+        and record.get("local_path") == str(item.get("local_path") or "")
+        and record.get("target_dir") == str(rule.get("target_dir") or "")
+        and record.get("overwrite") == normalize_overwrite(rule.get("overwrite"))
+        and to_int(record.get("size"), -1) == to_int(item.get("size"), -2)
+        and to_int(record.get("mtime_ns"), -1) == item_mtime
+    )
 
 
 def task_counts(task: dict[str, Any]) -> dict[str, int]:
@@ -390,8 +431,13 @@ def build_task_summary(task: dict[str, Any]) -> tuple[str, str]:
     rule = task.get("rule") if isinstance(task.get("rule"), dict) else {}
     rule_name = str(task.get("rule_name") or "").strip()
     raw_name = str(task.get("display_name") or rule_name or "任务").strip() or "任务"
-    run_now = raw_name.startswith("[立即运行] ")
-    display_name = raw_name[len("[立即运行] "):].strip() if run_now else raw_name
+    mode_tag = ""
+    display_name = raw_name
+    for prefix, label in (("[立即运行] ", "立即运行"), ("[全量校验] ", "全量校验")):
+        if raw_name.startswith(prefix):
+            display_name = raw_name[len(prefix):].strip()
+            mode_tag = label
+            break
     if not display_name:
         display_name = rule_name or "任务"
     status_label = {
@@ -401,8 +447,8 @@ def build_task_summary(task: dict[str, Any]) -> tuple[str, str]:
         "cancelled": "已取消",
     }.get(status, "结束")
     title = f"媒体上传{status_label}：{display_name}"
-    if run_now:
-        title += "（立即运行）"
+    if mode_tag:
+        title += f"（{mode_tag}）"
 
     total = counts["file_count"]
     success = counts["success_count"]

@@ -1,4 +1,4 @@
-const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/Config-BhVK8n6e.css","assets/Page-CNiR2aSV.css"])))=>i.map(i=>d[i]);
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/Config-BUfnxAK5.css","assets/Page-CNiR2aSV.css"])))=>i.map(i=>d[i]);
 import { t as init$1 } from "./dist-C_Si945e.js";
 import { t as share } from "./helpers-BNnGRgYn.js";
 import { t as __vitePreload } from "./vite-preload-helper-DCCMlpyX.js";
@@ -43,7 +43,7 @@ var virtual_mf_exposes___mfe_internal__MediaOpenListBridge__assets_remoteEntry_j
 	"./Config": async () => {
 		await injectCssAssets("./Config");
 		await Promise.all([]);
-		const importModule = await loadExposedModule("./Config", () => __vitePreload(() => import("./Config-Ue6srJ1i.js"), __vite__mapDeps([0])));
+		const importModule = await loadExposedModule("./Config", () => __vitePreload(() => import("./Config-BXUgavyQ.js"), __vite__mapDeps([0])));
 		const dependencyPending = importModule && importModule.__mf_remote_dependency_pending;
 		if (dependencyPending && typeof dependencyPending.then === "function") await dependencyPending;
 		const exportModule = {};

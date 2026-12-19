@@ -238,6 +238,9 @@ class FakeUploadClient:
     def listed_file_exists(self, remote_path):
         return remote_path in self.existing
 
+    def exists(self, remote_path):
+        return remote_path in self.existing
+
 
 @unittest.skipUnless(HAS_PYDANTIC, "缺少测试用 Pydantic，可从 MoviePilot 宿主环境运行")
 class PluginFlowTests(unittest.TestCase):
@@ -683,6 +686,205 @@ class PluginFlowTests(unittest.TestCase):
             saved = STORE.get(("MediaOpenListBridge", "__config__"))
             self.assertIsNotNone(saved)
             self.assertFalse(saved.get("run_once"))
+
+    def test_run_once_uses_upload_index_without_creating_empty_task(self):
+        with LocalHttpServer() as (base, _server_state):
+            config = self._config(
+                f"{base}/webhook/tokensecret",
+                rule={"smartstrm_tasks": []},
+            )
+            plugin = self._new_plugin(config)
+            plugin.on_transfer_complete(self._event())
+            self.assertTrue(
+                self._wait(
+                    lambda: self._snapshot(plugin)["tasks"]
+                    and self._snapshot(plugin)["tasks"][0]["status"] == "success"
+                ),
+                self._snapshot(plugin),
+            )
+            self.assertEqual(len(self.upload_client.calls), 2)
+            index = STORE.get(("MediaOpenListBridge", "upload_index"))
+            self.assertIsInstance(index, dict)
+            self.assertEqual(len(index), 2)
+            stored = json.dumps(index, ensure_ascii=False)
+            self.assertNotIn("must-not-leak", stored)
+            self.assertNotIn("127.0.0.1", stored)
+
+            plugin.stop_service()
+            self.plugins.remove(plugin)
+            MESSAGES.clear()
+            LOGS.clear()
+            self.upload_client.calls.clear()
+            config["run_once"] = True
+            reloaded = self._new_plugin(config)
+            self.assertTrue(
+                self._wait(
+                    lambda: any(
+                        "立即运行扫描完成" in line
+                        and "扫描=2 已有=2 新增=0" in line
+                        for line in LOGS
+                    ),
+                ),
+                LOGS,
+            )
+            snapshot = self._snapshot(reloaded)
+            self.assertEqual(len(snapshot["tasks"]), 1)
+            self.assertEqual(snapshot["tasks"][0]["status"], "success")
+            self.assertEqual(MESSAGES, [])
+            self.assertEqual(self.upload_client.calls, [])
+
+    def test_event_scan_uses_upload_index_without_creating_empty_task(self):
+        with LocalHttpServer() as (base, _server_state):
+            config = self._config(
+                f"{base}/webhook/tokensecret",
+                rule={"smartstrm_tasks": []},
+            )
+            plugin = self._new_plugin(config)
+            plugin.on_transfer_complete(self._event())
+            self.assertTrue(
+                self._wait(
+                    lambda: self._snapshot(plugin)["tasks"]
+                    and self._snapshot(plugin)["tasks"][0]["status"] == "success"
+                ),
+                self._snapshot(plugin),
+            )
+            plugin.stop_service()
+            self.plugins.remove(plugin)
+            MESSAGES.clear()
+            LOGS.clear()
+            self.upload_client.calls.clear()
+            reloaded = self._new_plugin(config)
+            reloaded.on_transfer_complete(self._event())
+            self.assertTrue(
+                self._wait(
+                    lambda: any(
+                        "整理完成扫描无新增" in line
+                        and "扫描=2 已有=2 新增=0" in line
+                        for line in LOGS
+                    ),
+                ),
+                LOGS,
+            )
+            snapshot = self._snapshot(reloaded)
+            self.assertEqual(len(snapshot["tasks"]), 1)
+            self.assertEqual(snapshot["deliveries"], [])
+            self.assertEqual(MESSAGES, [])
+            self.assertEqual(self.upload_client.calls, [])
+
+    def test_event_scan_uploads_only_the_new_file(self):
+        with LocalHttpServer() as (base, _server_state):
+            config = self._config(
+                f"{base}/webhook/tokensecret",
+                rule={"smartstrm_tasks": []},
+            )
+            plugin = self._new_plugin(config)
+            plugin.on_transfer_complete(self._event())
+            self.assertTrue(
+                self._wait(
+                    lambda: self._snapshot(plugin)["tasks"]
+                    and self._snapshot(plugin)["tasks"][0]["status"] == "success"
+                ),
+                self._snapshot(plugin),
+            )
+            plugin.stop_service()
+            self.plugins.remove(plugin)
+
+            new_file = self.title_dir / "extra.mkv"
+            new_file.write_bytes(b"new episode")
+            MESSAGES.clear()
+            LOGS.clear()
+            self.upload_client.calls.clear()
+            reloaded = self._new_plugin(config)
+            reloaded.on_transfer_complete(self._event())
+            self.assertTrue(
+                self._wait(
+                    lambda: len(self._snapshot(reloaded)["tasks"]) == 2
+                    and self._snapshot(reloaded)["tasks"][1]["status"] == "success"
+                ),
+                self._snapshot(reloaded),
+            )
+            new_task = self._snapshot(reloaded)["tasks"][1]
+            self.assertEqual(new_task["file_count"], 1)
+            self.assertEqual(new_task["success_count"], 1)
+            self.assertEqual(
+                new_task["files"][0]["local_path"],
+                new_file.resolve().as_posix(),
+            )
+            self.assertEqual(
+                new_task["files"][0]["remote_path"],
+                "/Remote/Movies/示例电影 (2026)/extra.mkv",
+            )
+            self.assertEqual(len(self.upload_client.calls), 1)
+            self.assertEqual(self.upload_client.calls[0][1], "/Remote/Movies/示例电影 (2026)/extra.mkv")
+
+    def test_full_verify_reuploads_missing_and_is_quiet_when_all_exist(self):
+        with LocalHttpServer() as (base, _server_state):
+            config = self._config(
+                f"{base}/webhook/tokensecret",
+                rule={"smartstrm_tasks": []},
+            )
+            plugin = self._new_plugin(config)
+            plugin.on_transfer_complete(self._event())
+            self.assertTrue(
+                self._wait(
+                    lambda: self._snapshot(plugin)["tasks"]
+                    and self._snapshot(plugin)["tasks"][0]["status"] == "success"
+                ),
+                self._snapshot(plugin),
+            )
+            self.assertEqual(len(self.upload_client.calls), 2)
+
+            self.upload_client.existing.clear()
+            self.upload_client.calls.clear()
+            MESSAGES.clear()
+            LOGS.clear()
+            response = plugin.api_verify_remote()
+            self.assertTrue(response.success)
+            self.assertTrue(
+                self._wait(
+                    lambda: any(
+                        task.get("display_name") == "[全量校验] 电影规则"
+                        and task.get("status") == "success"
+                        for task in self._snapshot(plugin)["tasks"]
+                    )
+                    and any(
+                        "全量校验远端完成" in line and "缺失=2" in line
+                        for line in LOGS
+                    ),
+                ),
+                self._snapshot(plugin),
+            )
+            snapshot = self._snapshot(plugin)
+            self.assertEqual(len(snapshot["tasks"]), 2)
+            verify_task = next(
+                task for task in snapshot["tasks"]
+                if task.get("display_name") == "[全量校验] 电影规则"
+            )
+            self.assertEqual(verify_task["file_count"], 2)
+            self.assertEqual(verify_task["success_count"], 2)
+            self.assertEqual(len(self.upload_client.calls), 2)
+            self.assertEqual(len(MESSAGES), 1)
+            self.assertIn("全量校验", MESSAGES[0]["title"])
+            self.assertEqual(len(STORE[("MediaOpenListBridge", "upload_index")]), 2)
+
+            MESSAGES.clear()
+            LOGS.clear()
+            self.upload_client.calls.clear()
+            response = plugin.api_verify_remote()
+            self.assertTrue(response.success)
+            self.assertTrue(
+                self._wait(
+                    lambda: not plugin._verify_running
+                    and any(
+                        "全量校验远端完成" in line and "缺失=0" in line
+                        for line in LOGS
+                    ),
+                ),
+                LOGS,
+            )
+            self.assertEqual(len(self._snapshot(plugin)["tasks"]), 2)
+            self.assertEqual(MESSAGES, [])
+            self.assertEqual(self.upload_client.calls, [])
 
     def test_smartstrm_notification_waits_configured_delay(self):
         with LocalHttpServer() as (base, server_state):

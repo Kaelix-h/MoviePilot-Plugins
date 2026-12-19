@@ -94,6 +94,7 @@ class CoreTests(unittest.TestCase):
         media = next(item for item in items if item["local_path"].endswith("episode.mkv"))
         self.assertTrue(media["is_media"])
         self.assertEqual(media["size"], 4)
+        self.assertEqual(media["mtime_ns"], self.video.stat().st_mtime_ns)
 
         no_scraping = dict(self.rule, include_scraping=False)
         without_poster = core.collect_upload_items(self.title_dir, no_scraping)
@@ -252,6 +253,125 @@ class SmartStrmContractTests(unittest.TestCase):
         self.assertIsNone(decision.next_delay)
 
 
+class UploadIndexTests(unittest.TestCase):
+    def _rule(self, **overrides):
+        rule = {
+            "id": "rule-1",
+            "storage_id": "storage-1",
+            "target_dir": "/Remote/Movies",
+            "overwrite": "skip",
+        }
+        rule.update(overrides)
+        return rule
+
+    def _item(self, **overrides):
+        item = {
+            "local_path": "/media/movie.mkv",
+            "remote_path": "/Remote/Movies/movie.mkv",
+            "size": 123,
+            "mtime_ns": 456789,
+            "is_media": True,
+        }
+        item.update(overrides)
+        return item
+
+    def _record(self, rule=None, scope="scope-1"):
+        rule = rule or self._rule()
+        return {
+            "rule_id": rule["id"],
+            "storage_id": rule["storage_id"],
+            "scope": scope,
+            "local_path": "/media/movie.mkv",
+            "target_dir": rule["target_dir"],
+            "overwrite": rule["overwrite"],
+            "remote_path": "/Remote/Movies/movie.mkv",
+            "size": 123,
+            "mtime_ns": 456789,
+        }
+
+    def test_index_match_requires_same_scope_rule_target_mode_and_fingerprint(self):
+        self.assertTrue(
+            core.upload_index_matches(
+                self._record(), rule=self._rule(), scope="scope-1", item=self._item()
+            )
+        )
+        self.assertFalse(
+            core.upload_index_matches(
+                self._record(), rule=self._rule(), scope="scope-2", item=self._item()
+            )
+        )
+        self.assertFalse(
+            core.upload_index_matches(
+                self._record(), rule=self._rule(), scope="", item=self._item()
+            )
+        )
+        self.assertFalse(
+            core.upload_index_matches(
+                self._record(), rule=self._rule(), scope="scope-1", item=self._item(size=124)
+            )
+        )
+        self.assertFalse(
+            core.upload_index_matches(
+                self._record(),
+                rule=self._rule(),
+                scope="scope-1",
+                item=self._item(mtime_ns=456790),
+            )
+        )
+        self.assertFalse(
+            core.upload_index_matches(
+                self._record(),
+                rule=self._rule(target_dir="/Remote/TV"),
+                scope="scope-1",
+                item=self._item(),
+            )
+        )
+        self.assertFalse(
+            core.upload_index_matches(
+                self._record(),
+                rule=self._rule(overwrite="overwrite"),
+                scope="scope-1",
+                item=self._item(),
+            )
+        )
+        self.assertFalse(
+            core.upload_index_matches(
+                self._record(),
+                rule=self._rule(storage_id="storage-2"),
+                scope="scope-1",
+                item=self._item(),
+            )
+        )
+        self.assertFalse(
+            core.upload_index_matches(
+                self._record(),
+                rule=self._rule(),
+                scope="scope-1",
+                item=self._item(mtime_ns=0),
+            )
+        )
+
+    def test_index_key_is_stable_and_distinguishes_identity_fields(self):
+        first = core.upload_index_key("rule-1", "storage-1", "/media/movie.mkv")
+        self.assertEqual(
+            first,
+            core.upload_index_key("rule-1", "storage-1", "/media/movie.mkv"),
+        )
+        self.assertNotEqual(
+            first,
+            core.upload_index_key("rule-2", "storage-1", "/media/movie.mkv"),
+        )
+        self.assertNotEqual(
+            first,
+            core.upload_index_key("rule-1", "storage-2", "/media/movie.mkv"),
+        )
+        self.assertNotEqual(
+            first,
+            core.upload_index_key("rule-1", "storage-1", "/media/other.mkv"),
+        )
+        self.assertIsInstance(core.upload_index_key("a", "b", "c"), str)
+
+
 class UploadSummaryTests(unittest.TestCase):
     def _task(self, **overrides):
         task = {
@@ -353,6 +473,19 @@ class UploadSummaryTests(unittest.TestCase):
         self.assertEqual(core.format_display_time(""), "-")
         self.assertEqual(core.format_display_time(None), "-")
         self.assertEqual(core.format_display_time("not-a-time"), "not-a-time")
+
+    def test_full_verify_display_tag_uses_clean_title_suffix(self):
+        task = self._task(
+            status="success",
+            rule_name="蜗居",
+            display_name="[全量校验] 蜗居",
+            files=[{"is_media": True, "status": "success"}],
+            success_count=1,
+            skipped_count=0,
+            file_count=1,
+        )
+        title, _text = core.build_task_summary(task)
+        self.assertEqual(title, "媒体上传成功：蜗居（全量校验）")
 
 
 if __name__ == "__main__":

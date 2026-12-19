@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import threading
 import time
 import uuid
@@ -34,6 +35,7 @@ from .core import (
     make_file_records,
     match_rule,
     new_task,
+    normalize_overwrite,
     normalize_rule,
     normalize_task_names,
     normalize_webhook_url,
@@ -42,6 +44,8 @@ from .core import (
     should_notify_smartstrm,
     task_counts,
     to_int,
+    upload_index_key,
+    upload_index_matches,
 )
 from .openlist import OpenListClient
 from .smartstrm import (
@@ -54,6 +58,7 @@ from .transport import HttpClient, RequestCancelled, TransportError
 
 
 STATE_KEY = "state"
+INDEX_KEY = "upload_index"
 OPENLIST_STORAGE_TYPES = frozenset({"openlist", "alist", "alistgo"})
 
 
@@ -190,7 +195,7 @@ class MediaOpenListBridge(_PluginBase):
     plugin_desc = "在 MoviePilot 整理媒体后按规则上传到 OpenList，并在上传完成后按任务名触发 SmartStrm 任务。"
     plugin_icon = "cloud.png"
     plugin_color = "#1976D2"
-    plugin_version = "1.0.11"
+    plugin_version = "1.0.12"
     plugin_author = "Kaelix-h"
     author_url = "https://github.com/Kaelix-h"
     plugin_config_prefix = "mediaopenlistbridge_"
@@ -213,6 +218,9 @@ class MediaOpenListBridge(_PluginBase):
     _generation: object | None = None
     _active_upload_keys: set[str] = set()
     _pending_batches: dict[str, dict[str, Any]] = {}
+    _upload_index: dict[str, dict[str, Any]] = {}
+    _index_dirty = False
+    _verify_running = False
     _UPLOAD_WORKER_COUNT = 2
 
     def init_plugin(self, config: dict[str, Any] | None = None) -> None:
@@ -225,6 +233,7 @@ class MediaOpenListBridge(_PluginBase):
         self._active_upload_keys = set()
         self._pending_batches = {}
         self._threads = []
+        self._verify_running = False
 
         if config is None:
             try:
@@ -246,6 +255,8 @@ class MediaOpenListBridge(_PluginBase):
         self._retry_interval = to_int(config.get("retry_interval"), 30, minimum=0)
         self._rules = load_rules(config)
         self._state = self._normalize_state(self.get_data(STATE_KEY))
+        self._upload_index = self._normalize_upload_index(self.get_data(INDEX_KEY))
+        self._index_dirty = False
 
         with self._cond:
             changed = self._recover_persisted_state_locked()
@@ -324,6 +335,14 @@ class MediaOpenListBridge(_PluginBase):
                 "methods": ["POST"],
                 "auth": "bear",
                 "summary": "重新扫描目录并创建上传任务",
+                "response_model": schemas.Response[OperationData],
+            },
+            {
+                "path": "/verify-remote",
+                "endpoint": self.api_verify_remote,
+                "methods": ["POST"],
+                "auth": "bear",
+                "summary": "忽略本地上传记录，全量校验启用规则的远端文件并补传缺失",
                 "response_model": schemas.Response[OperationData],
             },
             {
@@ -567,6 +586,72 @@ class MediaOpenListBridge(_PluginBase):
             data=OperationData(success=True, message="已创建扫描任务", id=rescan_task["id"]),
         )
 
+    def api_verify_remote(self) -> schemas.Response[OperationData]:
+        """启动后台全量校验：忽略本地上传记录，重新核对所有启用规则的远端。"""
+        if (
+            not self._enabled
+            or self._cond is None
+            or self._stop_event is None
+            or self._generation is None
+        ):
+            return schemas.Response(
+                success=False,
+                message="插件未启用，无法全量校验远端",
+                data=OperationData(success=False, message="插件未启用"),
+            )
+        rules = enabled_rules(self._rules)
+        if not rules:
+            return schemas.Response(
+                success=False,
+                message="没有可用的启用规则",
+                data=OperationData(success=False, message="没有可用的启用规则"),
+            )
+        with self._cond:
+            if self._verify_running:
+                return schemas.Response(
+                    success=False,
+                    message="全量校验远端正在进行，请稍后再试",
+                    data=OperationData(success=False, message="全量校验远端正在进行"),
+                )
+            if any(
+                task.get("status") in ("pending", "running")
+                for task in self._state["tasks"]
+            ):
+                return schemas.Response(
+                    success=False,
+                    message="当前有上传任务正在进行，请等待完成后再全量校验远端",
+                    data=OperationData(success=False, message="当前有上传任务正在进行"),
+                )
+            self._verify_running = True
+            cond = self._cond
+            stop_event = self._stop_event
+            generation = self._generation
+        thread = threading.Thread(
+            target=self._verify_remote_worker,
+            args=(cond, stop_event, generation, rules),
+            name=f"{self.__class__.__name__}-verify",
+            daemon=True,
+        )
+        try:
+            self._threads.append(thread)
+            thread.start()
+        except Exception as error:
+            with self._cond:
+                if self._generation is generation:
+                    self._verify_running = False
+            logger.warning(f"媒体上传联动：启动全量校验远端失败 error={type(error).__name__}")
+            return schemas.Response(
+                success=False,
+                message="启动全量校验远端失败",
+                data=OperationData(success=False, message="启动全量校验远端失败"),
+            )
+        logger.info(f"媒体上传联动：已请求全量校验远端，将核对 {len(rules)} 条启用规则")
+        return schemas.Response(
+            success=True,
+            message="已开始全量校验远端，完成情况请查看插件日志",
+            data=OperationData(success=True, message="已开始全量校验远端"),
+        )
+
     def api_clear_history(self) -> schemas.Response[ClearHistoryData]:
         """只清理终态记录，保留未完成任务和待发送通知。"""
         with self._cond:
@@ -693,6 +778,17 @@ class MediaOpenListBridge(_PluginBase):
             ],
         }
 
+    @staticmethod
+    def _normalize_upload_index(value: Any) -> dict[str, dict[str, Any]]:
+        """只保留字典形式的上传记录，记录损坏时不影响插件启动。"""
+        if not isinstance(value, dict):
+            return {}
+        return {
+            str(key): copy.deepcopy(entry)
+            for key, entry in value.items()
+            if isinstance(key, str) and isinstance(entry, dict)
+        }
+
     def _recover_persisted_state_locked(self) -> bool:
         """重载后把中断上传标为失败，并将正在发送的通知标为结果未知。"""
         changed = False
@@ -764,6 +860,83 @@ class MediaOpenListBridge(_PluginBase):
             self.save_data(STATE_KEY, self._state)
         except Exception as error:
             logger.error(f"媒体上传联动：保存运行状态失败 error={type(error).__name__}")
+
+    def _persist_upload_index_locked(self) -> None:
+        """上传记录发生变化时保存到独立的插件数据键，避免混入任务历史。"""
+        if not self._index_dirty:
+            return
+        try:
+            self.save_data(INDEX_KEY, self._upload_index)
+            self._index_dirty = False
+        except Exception as error:
+            logger.error(f"媒体上传联动：保存上传记录失败 error={type(error).__name__}")
+
+    def _remember_upload_locked(
+        self,
+        rule: dict[str, Any],
+        file_info: dict[str, Any],
+        remote_path: str,
+        scope: str,
+        result_status: str,
+    ) -> None:
+        """记录成功上传或已确认存在的文件，不保存任何存储凭据。"""
+        rule_id = str(rule.get("id") or "")
+        storage_id = str(rule.get("storage_id") or "")
+        local_path = str(file_info.get("local_path") or "")
+        remote_path = str(remote_path or "").strip()
+        if not scope or not rule_id or not storage_id or not local_path or not remote_path:
+            return
+        size = to_int(file_info.get("size"), 0, minimum=0)
+        mtime_ns = to_int(file_info.get("mtime_ns"), 0, minimum=0)
+        if mtime_ns <= 0:
+            try:
+                stat = Path(local_path).stat()
+                size = int(stat.st_size)
+                mtime_ns = int(stat.st_mtime_ns)
+            except OSError:
+                return
+        if mtime_ns <= 0:
+            return
+        self._upload_index[upload_index_key(rule_id, storage_id, local_path)] = {
+            "rule_id": rule_id,
+            "storage_id": storage_id,
+            "scope": scope,
+            "local_path": local_path,
+            "target_dir": str(rule.get("target_dir") or ""),
+            "overwrite": normalize_overwrite(rule.get("overwrite")),
+            "remote_path": remote_path,
+            "size": size,
+            "mtime_ns": mtime_ns,
+            "result": str(result_status or ""),
+            "updated_at": now_text(),
+        }
+        self._index_dirty = True
+
+    def _filter_upload_items_locked(
+        self,
+        rule: dict[str, Any],
+        items: list[dict[str, Any]],
+    ) -> tuple[list[dict[str, Any]], int]:
+        """在创建任务前过滤掉上传记录命中且本地文件未变化的条目。"""
+        scope = self._storage_scope(str(rule.get("storage_id") or ""))
+        if not scope:
+            return list(items), 0
+        rule_id = str(rule.get("id") or "")
+        storage_id = str(rule.get("storage_id") or "")
+        candidates: list[dict[str, Any]] = []
+        indexed = 0
+        for item in items:
+            key = upload_index_key(rule_id, storage_id, str(item.get("local_path") or ""))
+            if upload_index_matches(
+                self._upload_index.get(key),
+                rule=rule,
+                scope=scope,
+                item=item,
+            ):
+                indexed += 1
+            else:
+                candidates.append(item)
+        return candidates, indexed
 
     def _find_task(self, task_id: str) -> dict[str, Any] | None:
         with self._lock:
@@ -861,7 +1034,7 @@ class MediaOpenListBridge(_PluginBase):
         generation: object,
         rules: list[dict[str, Any]],
     ) -> None:
-        """在后台扫描启用规则并创建任务，避免阻塞插件初始化。"""
+        """在后台增量扫描启用规则并创建任务，避免阻塞插件初始化。"""
         for rule in rules:
             if stop_event.is_set():
                 return
@@ -878,10 +1051,18 @@ class MediaOpenListBridge(_PluginBase):
                     f"source={source_dir} error={type(error).__name__}: {error}"
                 )
                 continue
-            files = make_file_records(items)
             with cond:
                 if not self._is_current(generation, stop_event):
                     return
+                candidates, indexed = self._filter_upload_items_locked(rule, items)
+                scanned = len(items)
+                if not candidates:
+                    logger.info(
+                        f"媒体上传联动：立即运行扫描完成 rule={rule['name']} "
+                        f"扫描={scanned} 已有={indexed} 新增=0，无新增可上传"
+                    )
+                    continue
+                files = make_file_records(candidates)
                 task = new_task(
                     rule=rule,
                     source_dir=source_dir,
@@ -894,7 +1075,198 @@ class MediaOpenListBridge(_PluginBase):
                 cond.notify_all()
             logger.info(
                 f"媒体上传联动：立即运行已创建任务 rule={rule['name']} "
-                f"task_id={task['id']} files={len(files)} source={source_dir}"
+                f"task_id={task['id']} 扫描={scanned} 已有={indexed} "
+                f"新增={len(files)} source={source_dir}"
+            )
+
+    def _verify_remote_worker(
+        self,
+        cond: threading.Condition,
+        stop_event: threading.Event,
+        generation: object,
+        rules: list[dict[str, Any]],
+    ) -> None:
+        """后台执行全量校验，忽略上传记录，仅为远端缺失的文件创建任务。"""
+        try:
+            for rule in rules:
+                if stop_event.is_set():
+                    return
+                self._verify_rule_remote(cond, stop_event, generation, rule)
+            if not stop_event.is_set():
+                logger.info(f"媒体上传联动：全量校验远端完成 rules={len(rules)}")
+        except Exception as error:
+            logger.error(
+                f"媒体上传联动：全量校验远端异常 error={type(error).__name__}"
+            )
+        finally:
+            with cond:
+                if self._generation is generation:
+                    self._verify_running = False
+                    cond.notify_all()
+
+    def _verify_rule_remote(
+        self,
+        cond: threading.Condition,
+        stop_event: threading.Event,
+        generation: object,
+        rule: dict[str, Any],
+    ) -> None:
+        """核对一条规则的远端文件，修复上传记录并补传缺失文件。"""
+        rule_name = str(rule.get("name") or "")
+        source_dir = str(rule.get("media_dir") or "")
+        storage_id = str(rule.get("storage_id") or "")
+        logger.info(
+            f"媒体上传联动：全量校验远端开始 rule={rule_name} "
+            f"source={source_dir} target={rule.get('target_dir')} storage_id={storage_id}"
+        )
+        try:
+            items = collect_upload_items(source_dir, rule)
+        except Exception as error:
+            logger.error(
+                f"媒体上传联动：全量校验扫描失败 rule={rule_name} "
+                f"error={type(error).__name__}: {error}"
+            )
+            return
+        scanned = len(items)
+        if not items:
+            logger.info(
+                f"媒体上传联动：全量校验远端完成 rule={rule_name} "
+                f"扫描=0 已有=0 缺失=0，不创建任务"
+            )
+            return
+        scope = self._storage_scope(storage_id)
+        if not scope:
+            logger.warning(
+                f"媒体上传联动：全量校验跳过 rule={rule_name} "
+                f"storage_id={storage_id}，存储实例不可用"
+            )
+            return
+        try:
+            client = self._build_upload_client(storage_id)
+        except Exception as error:
+            logger.warning(
+                f"媒体上传联动：全量校验跳过 rule={rule_name} "
+                f"error={type(error).__name__}: {error}"
+            )
+            return
+
+        rule_id = str(rule.get("id") or "")
+        with cond:
+            if not self._is_current(generation, stop_event):
+                return
+            previous = {
+                upload_index_key(
+                    rule_id,
+                    storage_id,
+                    str(item.get("local_path") or ""),
+                ): copy.deepcopy(
+                    self._upload_index.get(
+                        upload_index_key(
+                            rule_id,
+                            storage_id,
+                            str(item.get("local_path") or ""),
+                        )
+                    )
+                )
+                for item in items
+            }
+
+        present: list[tuple[dict[str, Any], str]] = []
+        missing: list[dict[str, Any]] = []
+        for item in items:
+            if stop_event.is_set():
+                return
+            key = upload_index_key(
+                rule_id,
+                storage_id,
+                str(item.get("local_path") or ""),
+            )
+            expected = str(item.get("remote_path") or "")
+            old = previous.get(key)
+            found = ""
+            try:
+                if expected and client.exists(expected):
+                    found = expected
+                elif isinstance(old, dict):
+                    recorded = str(old.get("remote_path") or "")
+                    if recorded and recorded != expected and client.exists(recorded):
+                        found = recorded
+            except Exception:
+                found = ""
+            if found:
+                present.append((item, found))
+            else:
+                missing.append(item)
+
+        with cond:
+            if not self._is_current(generation, stop_event):
+                return
+            overwrite = normalize_overwrite(rule.get("overwrite"))
+            changed = False
+            for item, found in present:
+                key = upload_index_key(
+                    rule_id,
+                    storage_id,
+                    str(item.get("local_path") or ""),
+                )
+                current = self._upload_index.get(key)
+                if current != previous.get(key):
+                    continue
+                if overwrite == "skip":
+                    self._remember_upload_locked(
+                        rule,
+                        {
+                            "local_path": item.get("local_path"),
+                            "size": item.get("size"),
+                            "mtime_ns": item.get("mtime_ns"),
+                        },
+                        found,
+                        scope,
+                        "existing",
+                    )
+                    changed = changed or self._index_dirty
+                elif isinstance(current, dict) and upload_index_matches(
+                    current, rule=rule, scope=scope, item=item
+                ) and current.get("remote_path") != found:
+                    current["remote_path"] = found
+                    current["updated_at"] = now_text()
+                    self._index_dirty = True
+                    changed = True
+
+            missing_items: list[dict[str, Any]] = []
+            for item in missing:
+                key = upload_index_key(
+                    rule_id,
+                    storage_id,
+                    str(item.get("local_path") or ""),
+                )
+                current = self._upload_index.get(key)
+                if current != previous.get(key):
+                    continue
+                if current is not None:
+                    self._upload_index.pop(key, None)
+                    self._index_dirty = True
+                    changed = True
+                missing_items.append(item)
+            if changed:
+                self._persist_upload_index_locked()
+
+            task_created = None
+            if missing_items:
+                task_created = new_task(
+                    rule=rule,
+                    source_dir=source_dir,
+                    display_name=f"[全量校验] {rule_name}",
+                    files=make_file_records(missing_items),
+                )
+                self._state["tasks"].append(task_created)
+                self._prune_locked()
+                self._persist_locked()
+                cond.notify_all()
+            logger.info(
+                f"媒体上传联动：全量校验远端完成 rule={rule_name} "
+                f"扫描={scanned} 已有={len(present)} 缺失={len(missing_items)}"
+                + (f" task_id={task_created['id']}" if task_created else "，不创建任务")
             )
 
     def _coordinator_loop(
@@ -925,7 +1297,7 @@ class MediaOpenListBridge(_PluginBase):
                     cond.wait(timeout)
                     continue
 
-            built_tasks: list[dict[str, Any]] = []
+            scanned_batches: list[tuple[dict[str, Any], list[dict[str, Any]]]] = []
             for batch in due_batches:
                 if stop_event.is_set():
                     return
@@ -938,27 +1310,42 @@ class MediaOpenListBridge(_PluginBase):
                         f"error={type(error).__name__}"
                     )
                     items = []
-                built_tasks.append(
-                    new_task(
-                        rule=rule,
-                        source_dir=batch["source_dir"],
-                        display_name=batch.get("display_name", ""),
-                        files=make_file_records(items),
-                    )
-                )
+                scanned_batches.append((batch, items))
 
             with cond:
                 if not self._is_current(generation, stop_event):
                     return
-                for task in built_tasks:
-                    self._state["tasks"].append(task)
-                    logger.info(
-                        f"媒体上传联动：创建上传任务 task_id={task['id']} "
-                        f"files={task['file_count']} source={task['source_dir']}"
+                created_any = False
+                for batch, items in scanned_batches:
+                    if stop_event.is_set():
+                        return
+                    rule = batch["rule"]
+                    candidates, indexed = self._filter_upload_items_locked(rule, items)
+                    scanned = len(items)
+                    if not candidates:
+                        logger.info(
+                            f"媒体上传联动：整理完成扫描无新增 rule={rule.get('name')} "
+                            f"source={batch.get('source_dir')} 扫描={scanned} "
+                            f"已有={indexed} 新增=0，不创建任务"
+                        )
+                        continue
+                    task = new_task(
+                        rule=rule,
+                        source_dir=batch["source_dir"],
+                        display_name=batch.get("display_name", ""),
+                        files=make_file_records(candidates),
                     )
-                self._prune_locked()
-                self._persist_locked()
-                cond.notify_all()
+                    self._state["tasks"].append(task)
+                    created_any = True
+                    logger.info(
+                        f"媒体上传联动：整理完成已创建上传任务 task_id={task['id']} "
+                        f"扫描={scanned} 已有={indexed} 新增={task['file_count']} "
+                        f"source={task['source_dir']}"
+                    )
+                if created_any:
+                    self._prune_locked()
+                    self._persist_locked()
+                    cond.notify_all()
 
     def _upload_worker_loop(
         self,
@@ -1018,6 +1405,7 @@ class MediaOpenListBridge(_PluginBase):
                         self._active_upload_keys.discard(
                             str(task.get("key") or task.get("id")) if task else ""
                         )
+                        self._persist_upload_index_locked()
                         cond.notify_all()
 
     def _execute_upload(
@@ -1070,6 +1458,7 @@ class MediaOpenListBridge(_PluginBase):
             return
 
         rule = task.get("rule") if isinstance(task.get("rule"), dict) else {}
+        storage_scope = self._storage_scope(storage_id)
         api_interval = to_int(rule.get("api_interval"), 0, minimum=0)
         overwrite = str(rule.get("overwrite") or "skip")
         for index, file_info in enumerate(list(task.get("files") or [])):
@@ -1122,13 +1511,25 @@ class MediaOpenListBridge(_PluginBase):
             with cond:
                 if not self._is_current(generation, stop_event):
                     return
-                if result.get("remote_path"):
-                    file_info["remote_path"] = str(result["remote_path"])
-                file_info["status"] = str(result.get("status") or "success")
+                result_status = str(result.get("status") or "success")
+                actual_remote_path = str(
+                    result.get("remote_path") or file_info.get("remote_path") or ""
+                )
+                if actual_remote_path:
+                    file_info["remote_path"] = actual_remote_path
+                file_info["status"] = result_status
                 file_info["message"] = str(result.get("message") or "")
                 file_info["updated_at"] = now_text()
                 task["updated_at"] = file_info["updated_at"]
                 refresh_task_counts(task)
+                if result_status in ("success", "skipped"):
+                    self._remember_upload_locked(
+                        rule,
+                        file_info,
+                        actual_remote_path,
+                        storage_scope,
+                        result_status,
+                    )
                 self._persist_locked()
 
         with cond:
@@ -1161,6 +1562,7 @@ class MediaOpenListBridge(_PluginBase):
             self._enqueue_deliveries_locked(task)
             self._prune_locked()
             self._persist_locked()
+            self._persist_upload_index_locked()
             cond.notify_all()
             logger.info(
                 f"媒体上传联动：上传任务完成 task_id={task.get('id')} status={status} "
@@ -1379,6 +1781,34 @@ class MediaOpenListBridge(_PluginBase):
                     f"task_name={live.get('task_name')} status={status} "
                     f"attempts={live.get('attempts')} http_status={http_status}"
                 )
+
+    def _storage_scope(self, storage_id: str) -> str:
+        """返回存储地址和登录身份的不可逆指纹，不保存或输出原始凭据。"""
+        if not storage_id:
+            return ""
+        try:
+            conf = StorageHelper().get_storage(storage_id)
+        except Exception as error:
+            logger.warning(
+                f"媒体上传联动：读取存储实例失败 storage_id={storage_id} "
+                f"error={type(error).__name__}"
+            )
+            return ""
+        if conf is None or str(getattr(conf, "id", "") or "") != storage_id:
+            return ""
+        if not self._is_openlist_type(str(getattr(conf, "type", "") or "")):
+            return ""
+        config = getattr(conf, "config", None) or {}
+        if not isinstance(config, dict):
+            return ""
+        base_url, token, username, password = self._extract_openlist_credentials(config)
+        base_url = base_url.strip().rstrip("/").lower()
+        if not base_url:
+            return ""
+        material = "\x1f".join(
+            [base_url, token or "", username or "", password or ""]
+        )
+        return hashlib.sha256(material.encode("utf-8")).hexdigest()[:32]
 
     def _build_upload_client(self, storage_id: str) -> OpenListClient:
         """按存储实例 ID 读取当前凭据并构建直连 OpenList 客户端。"""
