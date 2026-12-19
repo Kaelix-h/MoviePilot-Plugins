@@ -56,6 +56,12 @@ def _install_host_stubs():
         data: data_type | None = None
 
     schemas_module.Response = Response
+
+    class MessageStub:
+        def __init__(self, **kwargs):
+            self.__dict__.update(kwargs)
+
+    schemas_module.Message = MessageStub
     sys.modules["app"] = app
     sys.modules["app.schemas"] = schemas_module
     sys.modules["app.sdk"] = sdk
@@ -117,9 +123,16 @@ def _install_host_stubs():
 
     plugin_module = types.ModuleType("app.sdk.plugin")
 
+    class ChainStub:
+        def post_message(self, message, **kwargs):
+            payload = copy.deepcopy(vars(message))
+            payload.update(copy.deepcopy(kwargs))
+            messages.append(payload)
+
     class PluginBaseStub:
         def __init__(self):
             self._stub_config = {}
+            self.chain = ChainStub()
 
         def save_data(self, key, value, plugin_id=None):
             instance_id = plugin_id or self.__class__.__name__
@@ -149,7 +162,12 @@ def _install_host_stubs():
             return True
 
         def post_message(self, **kwargs):
-            messages.append(copy.deepcopy(kwargs))
+            payload = copy.deepcopy(kwargs)
+            if not payload.get("link"):
+                payload["link"] = (
+                    "https://mp.test/#/plugins?tab=installed&id=MediaOpenListBridge"
+                )
+            messages.append(payload)
 
     plugin_module._PluginBase = PluginBaseStub
     sys.modules["app.sdk.plugin"] = plugin_module
@@ -352,6 +370,7 @@ class PluginFlowTests(unittest.TestCase):
             self.assertIn("示例电影", summary["title"])
             self.assertIn("成功 2", summary["text"])
             self.assertIn("movie_task", summary["text"])
+            self.assertIsNone(summary.get("link"))
 
             tasks_response = plugin.api_tasks()
             self.assertTrue(tasks_response.success)

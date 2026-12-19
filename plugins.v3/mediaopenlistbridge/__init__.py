@@ -189,7 +189,7 @@ class MediaOpenListBridge(_PluginBase):
     plugin_desc = "在 MoviePilot 整理媒体后按规则上传到 OpenList，并在上传完成后按任务名触发 SmartStrm 任务。"
     plugin_icon = "cloud.png"
     plugin_color = "#1976D2"
-    plugin_version = "1.0.9"
+    plugin_version = "1.0.10"
     plugin_author = "Kaelix-h"
     author_url = "https://github.com/Kaelix-h"
     plugin_config_prefix = "mediaopenlistbridge_"
@@ -1205,10 +1205,18 @@ class MediaOpenListBridge(_PluginBase):
                 f"媒体上传{status_title}："
                 f"{task.get('display_name') or task.get('rule_name') or '任务'}"
             )
-            self.post_message(
-                mtype=MessageType.Plugin,
-                title=title,
-                text="\n".join(lines),
+            icon = str(getattr(self, "plugin_icon", "") or "").strip()
+            if icon and not icon.lower().startswith(("http://", "https://")):
+                icon = f"plugin:{icon.rsplit('/', 1)[-1]}"
+            # 基类 post_message 会在未提供 link 时自动补上插件详情页链接；
+            # 汇总通知直接提交 Message，避免通知末尾出现无用的“点击查看”。
+            self.chain.post_message(
+                schemas.Message(
+                    mtype=MessageType.Plugin,
+                    title=title,
+                    text="\n".join(lines),
+                    icon=icon or None,
+                )
             )
             logger.info(
                 f"媒体上传联动：已发送任务汇总通知 task_id={task.get('id')} status={status}"
