@@ -189,7 +189,7 @@ class MediaOpenListBridge(_PluginBase):
     plugin_desc = "在 MoviePilot 整理媒体后按规则上传到 OpenList，并在上传完成后按任务名触发 SmartStrm 任务。"
     plugin_icon = "cloud.png"
     plugin_color = "#1976D2"
-    plugin_version = "1.0.8"
+    plugin_version = "1.0.9"
     plugin_author = "Kaelix-h"
     author_url = "https://github.com/Kaelix-h"
     plugin_config_prefix = "mediaopenlistbridge_"
@@ -1074,36 +1074,49 @@ class MediaOpenListBridge(_PluginBase):
         for index, file_info in enumerate(list(task.get("files") or [])):
             if stop_event.is_set():
                 raise RequestCancelled()
-            if index > 0 and api_interval > 0:
-                if stop_event.wait(api_interval):
-                    raise RequestCancelled()
             local_path = Path(str(file_info.get("local_path") or ""))
             remote_path = str(file_info.get("remote_path") or "")
-            try:
-                result = self._upload_with_retries(
-                    client,
-                    local_path,
-                    remote_path,
-                    overwrite,
-                    stop_event,
-                )
-            except RequestCancelled:
-                raise
-            except Exception as error:
-                with cond:
-                    if not self._is_current(generation, stop_event):
-                        return
-                    file_info["status"] = "failed"
-                    file_info["message"] = self._safe_error(error)
-                    file_info["updated_at"] = now_text()
-                    task["updated_at"] = file_info["updated_at"]
-                    refresh_task_counts(task)
-                    self._persist_locked()
-                logger.warning(
-                    f"媒体上传联动：文件上传失败 task_id={task.get('id')} "
-                    f"file={local_path.as_posix()} error={self._safe_error(error)}"
-                )
-                continue
+            result: dict[str, Any] | None = None
+            if overwrite == "skip" and local_path.is_file():
+                try:
+                    if client.listed_file_exists(remote_path):
+                        # 目录列表已明确命中时直接记为跳过，不再等待上传间隔。
+                        result = {
+                            "status": "skipped",
+                            "remote_path": remote_path,
+                            "message": "目标文件已存在",
+                        }
+                except Exception:
+                    result = None
+            if result is None:
+                if index > 0 and api_interval > 0:
+                    if stop_event.wait(api_interval):
+                        raise RequestCancelled()
+                try:
+                    result = self._upload_with_retries(
+                        client,
+                        local_path,
+                        remote_path,
+                        overwrite,
+                        stop_event,
+                    )
+                except RequestCancelled:
+                    raise
+                except Exception as error:
+                    with cond:
+                        if not self._is_current(generation, stop_event):
+                            return
+                        file_info["status"] = "failed"
+                        file_info["message"] = self._safe_error(error)
+                        file_info["updated_at"] = now_text()
+                        task["updated_at"] = file_info["updated_at"]
+                        refresh_task_counts(task)
+                        self._persist_locked()
+                    logger.warning(
+                        f"媒体上传联动：文件上传失败 task_id={task.get('id')} "
+                        f"file={local_path.as_posix()} error={self._safe_error(error)}"
+                    )
+                    continue
 
             with cond:
                 if not self._is_current(generation, stop_event):

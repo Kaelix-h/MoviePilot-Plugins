@@ -217,6 +217,9 @@ class FakeUploadClient:
         self.existing.add(remote_path)
         return {"status": "success", "remote_path": remote_path, "message": "ok"}
 
+    def listed_file_exists(self, remote_path):
+        return remote_path in self.existing
+
 
 @unittest.skipUnless(HAS_PYDANTIC, "缺少测试用 Pydantic，可从 MoviePilot 宿主环境运行")
 class PluginFlowTests(unittest.TestCase):
@@ -430,6 +433,7 @@ class PluginFlowTests(unittest.TestCase):
             )
             self.assertEqual(self._snapshot(plugin)["deliveries"], [])
             self.assertEqual(server_state.webhooks, [])
+            self.assertEqual(self.upload_client.calls, [])
             plugin.stop_service()
             self.plugins.remove(plugin)
 

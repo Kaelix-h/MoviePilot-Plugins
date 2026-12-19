@@ -66,6 +66,7 @@ var _hoisted_39 = { class: "mob-path-cell" };
 var _hoisted_40 = { class: "mob-path-cell" };
 var TASK_PAGE_SIZE = 10;
 var DELIVERY_PAGE_SIZE = 20;
+var POLL_INTERVAL_MS = 3e3;
 var Page_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 	__name: "Page",
 	props: {
@@ -231,12 +232,22 @@ var Page_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 			deliveryPage.value = Number(data.page) || deliveryPage.value;
 			if (deliveryTotal.value && deliveryPage.value > deliveryPageCount.value) deliveryPage.value = deliveryPageCount.value;
 		};
+		const refreshSelectedTask = async () => {
+			const taskId = selectedTask.value?.id;
+			if (!detailOpen.value || !taskId) return;
+			const response = await callApi("get", apiPath(`/tasks/${taskId}`));
+			if (response?.success && response.data?.task && detailOpen.value && selectedTask.value?.id === taskId) selectedTask.value = response.data.task;
+		};
 		const loadAll = async (showSpinner = true) => {
 			if (loading.value) return;
 			if (showSpinner) loading.value = true;
 			errorMessage.value = "";
 			try {
-				await Promise.all([loadTasks(), loadDeliveries()]);
+				await Promise.all([
+					loadTasks(),
+					loadDeliveries(),
+					refreshSelectedTask()
+				]);
 				emit("action");
 			} catch (error) {
 				errorMessage.value = "刷新数据失败，请稍后重试";
@@ -260,7 +271,7 @@ var Page_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 			if (!task?.id) return;
 			try {
 				const response = await callApi("get", apiPath(`/tasks/${task.id}`));
-				if (response?.success && response.data?.task) selectedTask.value = response.data.task;
+				if (response?.success && response.data?.task && selectedTask.value?.id === task.id) selectedTask.value = response.data.task;
 			} catch {}
 		};
 		const postAction = async (key, path, successMessage) => {
@@ -331,7 +342,7 @@ var Page_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 		};
 		__mf_15(async () => {
 			await loadAll();
-			pollHandle = globalThis.setInterval(() => loadAll(false), 1e4);
+			pollHandle = globalThis.setInterval(() => loadAll(false), POLL_INTERVAL_MS);
 		});
 		__mf_14(() => {
 			if (pollHandle) globalThis.clearInterval(pollHandle);
@@ -358,7 +369,7 @@ var Page_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 				"min-height": "100%"
 			}, {
 				default: __mf_19(() => [
-					__mf_9("div", _hoisted_1, [_cache[14] || (_cache[14] = __mf_9("div", null, [__mf_9("div", { class: "text-h6 font-weight-medium" }, "整理后上传 OpenList 并联动 SmartStrm"), __mf_9("div", { class: "text-body-2 text-medium-emphasis" }, "上传状态和通知结果分开记录，任务每 10 秒自动刷新")], -1)), __mf_9("div", _hoisted_2, [
+					__mf_9("div", _hoisted_1, [_cache[14] || (_cache[14] = __mf_9("div", null, [__mf_9("div", { class: "text-h6 font-weight-medium" }, "整理后上传 OpenList 并联动 SmartStrm"), __mf_9("div", { class: "text-body-2 text-medium-emphasis" }, "上传状态和通知结果分开记录，任务和当前详情每 3 秒自动刷新")], -1)), __mf_9("div", _hoisted_2, [
 						__mf_11(_component_v_btn, {
 							loading: loading.value,
 							"prepend-icon": "mdi-refresh",
@@ -722,5 +733,5 @@ var Page_default = /*#__PURE__*/ _plugin_vue_export_helper_default({
 			});
 		};
 	}
-}, [["__scopeId", "data-v-e7405e96"]]);
+}, [["__scopeId", "data-v-4d092d7d"]]);
 export { Page_default as default };

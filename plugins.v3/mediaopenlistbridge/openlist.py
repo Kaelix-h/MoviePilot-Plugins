@@ -43,6 +43,7 @@ class OpenListClient:
         self._logger = logger or (lambda _message: None)
         self._cached_hashes_key: tuple[str, int, int] | None = None
         self._cached_hashes: dict[str, str] | None = None
+        self._directory_names: dict[str, set[str]] = {}
 
     def available(self) -> bool:
         """地址存在且登录方式完整时允许创建上传任务。"""
@@ -124,9 +125,72 @@ class OpenListClient:
             raise OpenListError(f"OpenList API {code}：{data.get('message') or '未知错误'}")
         return data
 
-    def exists(self, remote_path: str) -> bool:
-        """检查目标是否存在；探测失败按不存在处理，由后续上传返回明确错误。"""
+    def _list_directory_names(self, remote_dir: str) -> set[str]:
+        """列出远端目录并缓存名称；接口或分页失败时返回已经取得的部分名称。
+
+        该缓存只用于“命中即视为存在”的快速路径：未命中或列表失败时调用方仍会
+        回退到 /api/fs/get，因此不完整的结果不会被误判为文件不存在。
+        """
+        cached = self._directory_names.get(remote_dir)
+        if cached is not None:
+            return cached
+        names: set[str] = set()
+        per_page = 100
+        for page in range(1, 502):
+            try:
+                data = self._request_json(
+                    "/api/fs/list",
+                    {
+                        "path": remote_dir,
+                        "password": "",
+                        "page": page,
+                        "per_page": per_page,
+                        "refresh": False,
+                    },
+                )
+            except Exception:
+                break
+            payload = data.get("data")
+            if not isinstance(payload, dict):
+                break
+            content = payload.get("content")
+            if content is None:
+                content = []
+            if not isinstance(content, list):
+                break
+            for entry in content:
+                if not isinstance(entry, dict):
+                    continue
+                name = entry.get("name")
+                if isinstance(name, str) and name:
+                    names.add(name)
+            total = payload.get("total")
+            if not content:
+                break
+            if isinstance(total, int) and total >= 0 and len(names) >= total:
+                break
+            if len(content) < per_page:
+                break
+        self._directory_names[remote_dir] = names
+        return names
+
+    def listed_file_exists(self, remote_path: str) -> bool:
+        """仅当目录列表明确包含目标名称时返回 True；未命中不代表不存在。"""
         try:
+            directory = self._parent_dir(remote_path)
+            names = self._list_directory_names(directory)
+            return posixpath.basename(str(remote_path)) in names
+        except Exception:
+            return False
+
+    def exists(self, remote_path: str) -> bool:
+        """优先用目录列表快速确认存在，未命中时回退单文件探测。
+
+        所有探测失败仍按不存在处理，由后续上传返回明确错误。
+        """
+        try:
+            if self.listed_file_exists(remote_path):
+                return True
             self._request_json("/api/fs/get", {"path": remote_path})
             return True
         except Exception:

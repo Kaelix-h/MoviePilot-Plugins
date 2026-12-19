@@ -15,6 +15,7 @@ const hostToast = inject('moviepilot:toast', null)
 
 const TASK_PAGE_SIZE = 10
 const DELIVERY_PAGE_SIZE = 20
+const POLL_INTERVAL_MS = 3000
 const effectivePluginId = () => props.pluginId || 'MediaOpenListBridge'
 const apiPath = (path) => `plugin/${effectivePluginId()}${path}`
 
@@ -108,12 +109,20 @@ const loadDeliveries = async () => {
     deliveryPage.value = deliveryPageCount.value
   }
 }
+const refreshSelectedTask = async () => {
+  const taskId = selectedTask.value?.id
+  if (!detailOpen.value || !taskId) return
+  const response = await callApi('get', apiPath(`/tasks/${taskId}`))
+  if (response?.success && response.data?.task && detailOpen.value && selectedTask.value?.id === taskId) {
+    selectedTask.value = response.data.task
+  }
+}
 const loadAll = async (showSpinner = true) => {
   if (loading.value) return
   if (showSpinner) loading.value = true
   errorMessage.value = ''
   try {
-    await Promise.all([loadTasks(), loadDeliveries()])
+    await Promise.all([loadTasks(), loadDeliveries(), refreshSelectedTask()])
     emit('action')
   } catch (error) {
     errorMessage.value = '刷新数据失败，请稍后重试'
@@ -137,7 +146,9 @@ const showTaskDetail = async (task) => {
   if (!task?.id) return
   try {
     const response = await callApi('get', apiPath(`/tasks/${task.id}`))
-    if (response?.success && response.data?.task) selectedTask.value = response.data.task
+    if (response?.success && response.data?.task && selectedTask.value?.id === task.id) {
+      selectedTask.value = response.data.task
+    }
   } catch {
     // 保留列表中的详情快照。
   }
@@ -217,7 +228,7 @@ const clearHistory = async () => {
 
 onMounted(async () => {
   await loadAll()
-  pollHandle = globalThis.setInterval(() => loadAll(false), 10000)
+  pollHandle = globalThis.setInterval(() => loadAll(false), POLL_INTERVAL_MS)
 })
 onBeforeUnmount(() => {
   if (pollHandle) globalThis.clearInterval(pollHandle)
@@ -229,7 +240,7 @@ onBeforeUnmount(() => {
     <div class="d-flex justify-space-between align-start flex-wrap ga-3 mb-5">
       <div>
         <div class="text-h6 font-weight-medium">整理后上传 OpenList 并联动 SmartStrm</div>
-        <div class="text-body-2 text-medium-emphasis">上传状态和通知结果分开记录，任务每 10 秒自动刷新</div>
+        <div class="text-body-2 text-medium-emphasis">上传状态和通知结果分开记录，任务和当前详情每 3 秒自动刷新</div>
       </div>
       <div class="d-flex flex-wrap ga-2">
         <v-btn :loading="loading" prepend-icon="mdi-refresh" variant="tonal" @click="loadAll(true)">刷新</v-btn>

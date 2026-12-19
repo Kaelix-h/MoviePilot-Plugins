@@ -22,6 +22,8 @@ class ServerState:
         self.existing_dirs: set[str] = set()
         self.puts: list[dict] = []
         self.mkdirs: list[str] = []
+        self.list_calls: list[dict] = []
+        self.get_calls: list[dict] = []
         self.webhooks: list[dict] = []
         self.login_requests: list[dict] = []
         self.redirect_targets_hit = 0
@@ -57,10 +59,42 @@ def make_handler(state: ServerState):
                 return
             if self.path == "/api/fs/get":
                 request = json.loads(self._body() or b"{}")
+                state.get_calls.append(request)
                 if request.get("path") in state.existing_files or request.get("path") in state.existing_dirs:
                     self._send_json({"code": 200, "data": {}})
                 else:
                     self._send_json({"code": 404, "message": "not found"})
+                return
+            if self.path == "/api/fs/list":
+                request = json.loads(self._body() or b"{}")
+                state.list_calls.append(request)
+                path = str(request.get("path") or "")
+                if path not in state.existing_dirs:
+                    self._send_json({"code": 404, "message": "not found"})
+                    return
+                prefix = path.rstrip("/") + "/"
+                all_names: set[str] = set()
+                for remote in state.existing_files | state.existing_dirs:
+                    if remote.startswith(prefix):
+                        name = remote[len(prefix):]
+                        if name and "/" not in name:
+                            all_names.add(name)
+                names = sorted(all_names)
+                total = len(names)
+                per_page = int(request.get("per_page") or 0)
+                page = max(1, int(request.get("page") or 1))
+                if per_page > 0:
+                    start = (page - 1) * per_page
+                    names = names[start:start + per_page]
+                self._send_json(
+                    {
+                        "code": 200,
+                        "data": {
+                            "content": [{"name": name, "is_dir": False} for name in names],
+                            "total": total,
+                        },
+                    }
+                )
                 return
             if self.path == "/api/fs/mkdir":
                 request = json.loads(self._body() or b"{}")
@@ -212,6 +246,58 @@ class OpenListClientTests(unittest.TestCase):
             )
             self.assertEqual(result["status"], "skipped")
             self.assertEqual(state.puts, [])
+
+    def test_skip_existing_uses_cached_directory_listing(self):
+        with LocalHttpServer() as (base, state):
+            state.existing_dirs.add("/Remote/Movies/Film")
+            state.existing_files.update(
+                {
+                    "/Remote/Movies/Film/movie.mkv",
+                    "/Remote/Movies/Film/movie.srt",
+                }
+            )
+            client = self._client(base)
+            first = client.upload(self.file, "/Remote/Movies/Film/movie.mkv", "skip")
+            second = client.upload(self.file, "/Remote/Movies/Film/movie.srt", "skip")
+            self.assertEqual(first["status"], "skipped")
+            self.assertEqual(second["status"], "skipped")
+            self.assertEqual(state.puts, [])
+            self.assertEqual(len(state.list_calls), 1)
+            self.assertEqual(state.list_calls[0]["path"], "/Remote/Movies/Film")
+            self.assertEqual(state.get_calls, [])
+
+    def test_missing_listing_entry_falls_back_to_single_file_probe(self):
+        with LocalHttpServer() as (base, state):
+            state.existing_dirs.add("/Remote/Movies/Film")
+            state.existing_files.add("/Remote/Movies/Film/movie.mkv")
+            result = self._client(base).upload(
+                self.file,
+                "/Remote/Movies/Film/another-name.mkv",
+                "skip",
+            )
+            self.assertEqual(result["status"], "success")
+            self.assertEqual(len(state.list_calls), 1)
+            self.assertEqual(
+                [item["path"] for item in state.get_calls],
+                ["/Remote/Movies/Film/another-name.mkv"],
+            )
+            self.assertEqual(len(state.puts), 1)
+
+    def test_directory_listing_paginates_to_find_later_name(self):
+        with LocalHttpServer() as (base, state):
+            state.existing_dirs.add("/Remote/Movies/Film")
+            state.existing_files.update(
+                f"/Remote/Movies/Film/file-{index:03d}.mkv" for index in range(150)
+            )
+            result = self._client(base).upload(
+                self.file,
+                "/Remote/Movies/Film/file-149.mkv",
+                "skip",
+            )
+            self.assertEqual(result["status"], "skipped")
+            self.assertEqual(state.puts, [])
+            self.assertEqual(state.get_calls, [])
+            self.assertEqual([item["page"] for item in state.list_calls], [1, 2])
 
     def test_rename_returns_actual_remote_path_and_uploads_body(self):
         with LocalHttpServer() as (base, state):

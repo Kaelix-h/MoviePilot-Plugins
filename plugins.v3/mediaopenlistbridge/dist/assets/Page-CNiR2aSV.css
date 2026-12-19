@@ -1,0 +1,14 @@
+
+.mob-page[data-v-4d092d7d] {
+  min-width: 0;
+}
+.mob-table-wrap[data-v-4d092d7d] {
+  overflow-x: auto;
+}
+.mob-name-cell[data-v-4d092d7d] {
+  min-width: 180px;
+}
+.mob-path-cell[data-v-4d092d7d] {
+  min-width: 220px;
+  overflow-wrap: anywhere;
+}
